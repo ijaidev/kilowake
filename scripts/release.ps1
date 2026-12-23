@@ -54,10 +54,11 @@ function Get-RemoteTags {
     return @($raw | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 }
 
-# Helper: Check if a GitHub release already exists for a tag
+# Helper: Check if a GitHub release already exists for a tag (exit-code safe in pwsh 7+)
 function Test-RemoteReleaseExists([string]$tag) {
-    $null = & $Gh api "repos/$Repo/releases/tags/$tag" 2>$null
-    return ($LASTEXITCODE -eq 0)
+    $list = @(& $Gh release list -R $Repo --limit 100 --json tagName --jq '.[].tagName')
+    if ($LASTEXITCODE -ne 0) { return $false }
+    return ($list -contains $tag)
 }
 
 # ==================== MODE 1: PROMOTE [UNRELEASED] -> [X.Y.Z] ====================

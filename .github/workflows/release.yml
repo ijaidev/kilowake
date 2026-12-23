@@ -67,9 +67,9 @@ jobs:
           Write-Host "  ShouldRelease: $($res.ShouldRelease)"
 
           if ($res.ShouldRelease) {
-            # Double-check via GitHub API that neither a tag nor a GitHub Release exists for this tag
-            $null = gh api "repos/${{ github.repository }}/releases/tags/$($res.Tag)" 2>$null
-            if ($LASTEXITCODE -eq 0) {
+            # Double-check via GitHub Releases list (always exits 0 even when repo has 0 releases)
+            $existingReleases = @(gh release list --limit 100 --json tagName --jq '.[].tagName')
+            if ($existingReleases -contains $res.Tag) {
               throw "Release '$($res.Tag)' already exists on GitHub!"
             }
           }
