@@ -13,6 +13,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 using MediaBrush = System.Windows.Media.Brush;
 using MediaColor = System.Windows.Media.Color;
@@ -27,6 +28,8 @@ namespace PowerGuard
         private bool _isExiting;
         private bool _trayHintShown;
         private bool _keepAwakeActive;
+        private bool _inModernStandbySleep;
+        private uint _sleepStartInputTick;
         private int _graceCountdown = -1;
         private DateTime _cooldownUntil = DateTime.MinValue;
         private DateTime _lastLogRefresh = DateTime.MinValue;
@@ -137,6 +140,7 @@ namespace PowerGuard
             };
 
             Closing += MainWindow_Closing;
+            SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
 
             // Debounce timer for slider disk writes
             _sliderSaveTimer = new DispatcherTimer();
@@ -205,6 +209,7 @@ namespace PowerGuard
         public void ExitApplication()
         {
             _isExiting = true;
+            try { SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged; } catch { }
             try { _pollTimer.Stop(); } catch { }
             try { _sliderSaveTimer.Stop(); } catch { }
             try { _toastTimer.Stop(); } catch { }
@@ -1268,6 +1273,26 @@ namespace PowerGuard
             }
         }
 
+        private void SystemEvents_PowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Resume)
+            {
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    BatterySnapshot after = SystemPower.GetBatterySnapshot();
+                    _inModernStandbySleep = false;
+                    _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
+                    AppLogger.Log("Monitor", string.Format("System resumed from Sleep (IsOnAC={0}, Battery={1}%).", after.IsOnAC, after.Percent), _config.EnableLogging);
+                    if (after.IsOnAC && _config.KeepAwakeOnAC)
+                    {
+                        SystemPower.SetKeepAwake(true);
+                        _keepAwakeActive = true;
+                    }
+                    EvaluatePowerState();
+                }));
+            }
+        }
+
         private void PollTimer_Tick(object sender, EventArgs e)
         {
             EvaluatePowerState();
@@ -1382,6 +1407,7 @@ namespace PowerGuard
 
             if (snap.IsOnAC)
             {
+                _inModernStandbySleep = false;
                 if (_graceCountdown >= 0)
                 {
                     _graceCountdown = -1;
@@ -1390,6 +1416,21 @@ namespace PowerGuard
                 if (shouldKeepAwake) SetStatusPill("Keeping Awake", PillGreenBg, AccentGreen);
                 else SetStatusPill("Monitoring", PillBlueBg, AccentBlue);
                 return;
+            }
+
+            if (_inModernStandbySleep)
+            {
+                if (SystemPower.GetLastInputTick() != _sleepStartInputTick)
+                {
+                    _inModernStandbySleep = false;
+                    _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
+                    AppLogger.Log("Monitor", string.Format("Resumed from Modern Standby via user input (Battery={0}%).", pct), _config.EnableLogging);
+                }
+                else
+                {
+                    SetStatusPill("Sleeping (Standby)", PillBlueBg, AccentBlue);
+                    return;
+                }
             }
 
             if (DateTime.Now < _cooldownUntil)
@@ -1418,19 +1459,31 @@ namespace PowerGuard
 
                 _graceCountdown = -1;
                 _btnCancelSleep.Visibility = Visibility.Collapsed;
-                AppLogger.Log("Monitor", string.Format("Putting laptop to Sleep (Unplugged, Battery={0}%).", pct), _config.EnableLogging);
+                string sleepMode = SystemPower.IsModernStandby() ? "Modern Standby (S0)" : "Sleep (S3)";
+                AppLogger.Log("Monitor", string.Format("Entering {0} (Unplugged, Battery={1}%).", sleepMode, pct), _config.EnableLogging);
 
                 _keepAwakeActive = false;
-                SystemPower.TriggerSleep();
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                bool isModern = SystemPower.TriggerSleep(hwnd);
 
-                // Resumes here on wake
-                BatterySnapshot after = SystemPower.GetBatterySnapshot();
-                _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(5, _config.PostWakeCooldownSeconds));
-                AppLogger.Log("Monitor", string.Format("Resumed from Sleep (IsOnAC={0}, Battery={1}%).", after.IsOnAC, after.Percent), _config.EnableLogging);
-                if (after.IsOnAC && _config.KeepAwakeOnAC)
+                if (isModern)
                 {
-                    SystemPower.SetKeepAwake(true);
-                    _keepAwakeActive = true;
+                    // Modern Standby enters asynchronously; stay armed for Resume / AC reconnect / user input
+                    _inModernStandbySleep = true;
+                    _sleepStartInputTick = SystemPower.GetLastInputTick();
+                    _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
+                }
+                else
+                {
+                    // Classic S3 resumes synchronously right here
+                    BatterySnapshot after = SystemPower.GetBatterySnapshot();
+                    _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(5, _config.PostWakeCooldownSeconds));
+                    AppLogger.Log("Monitor", string.Format("Resumed from Sleep (IsOnAC={0}, Battery={1}%).", after.IsOnAC, after.Percent), _config.EnableLogging);
+                    if (after.IsOnAC && _config.KeepAwakeOnAC)
+                    {
+                        SystemPower.SetKeepAwake(true);
+                        _keepAwakeActive = true;
+                    }
                 }
             }
             else

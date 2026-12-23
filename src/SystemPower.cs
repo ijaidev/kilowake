@@ -5,7 +5,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace PowerGuard
 {
@@ -55,9 +57,42 @@ namespace PowerGuard
             public IntPtr dwExtraInfo;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SYSTEM_POWER_CAPABILITIES
+        {
+            [MarshalAs(UnmanagedType.U1)] public bool PowerButtonPresent;
+            [MarshalAs(UnmanagedType.U1)] public bool SleepButtonPresent;
+            [MarshalAs(UnmanagedType.U1)] public bool LidPresent;
+            [MarshalAs(UnmanagedType.U1)] public bool SystemS1;
+            [MarshalAs(UnmanagedType.U1)] public bool SystemS2;
+            [MarshalAs(UnmanagedType.U1)] public bool SystemS3;
+            [MarshalAs(UnmanagedType.U1)] public bool SystemS4;
+            [MarshalAs(UnmanagedType.U1)] public bool SystemS5;
+            [MarshalAs(UnmanagedType.U1)] public bool HiberFilePresent;
+            [MarshalAs(UnmanagedType.U1)] public bool FullWake;
+            [MarshalAs(UnmanagedType.U1)] public bool VideoDimPresent;
+            [MarshalAs(UnmanagedType.U1)] public bool ApmPresent;
+            [MarshalAs(UnmanagedType.U1)] public bool UpsPresent;
+            [MarshalAs(UnmanagedType.U1)] public bool ThermalControl;
+            [MarshalAs(UnmanagedType.U1)] public bool ProcessorThrottle;
+            public byte ProcessorMinThrottle;
+            public byte ProcessorMaxThrottle;
+            [MarshalAs(UnmanagedType.U1)] public bool FastSystemS4;
+            [MarshalAs(UnmanagedType.U1)] public bool Hiberboot;
+            [MarshalAs(UnmanagedType.U1)] public bool WakeAlarmPresent;
+            [MarshalAs(UnmanagedType.U1)] public bool AoAc;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 128)] public byte[] Rest;
+        }
+
         private const uint INPUT_MOUSE = 0;
         private const uint MOUSEEVENTF_MOVE = 0x0001;
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        private const uint WM_SYSCOMMAND = 0x0112;
+        private const int SC_MONITORPOWER = 0xF170;
+        private const int MONITOR_OFF = 2;
+        private const int MONITOR_ON = -1;
+        private const uint SMTO_ABORTIFHUNG = 0x0002;
+        private static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern EXECUTION_STATE SetThreadExecutionState(EXECUTION_STATE esFlags);
@@ -65,8 +100,40 @@ namespace PowerGuard
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr LocalFree(IntPtr hMem);
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LASTINPUTINFO
+        {
+            public uint cbSize;
+            public uint dwTime;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+        public static uint GetLastInputTick()
+        {
+            LASTINPUTINFO lii = new LASTINPUTINFO();
+            lii.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (GetLastInputInfo(ref lii))
+            {
+                return lii.dwTime;
+            }
+            return 0;
+        }
+
         [DllImport("user32.dll", SetLastError = true)]
         private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+        private static extern IntPtr SendMessageTimeout(
+            IntPtr hWnd,
+            uint Msg,
+            IntPtr wParam,
+            IntPtr lParam,
+            uint fuFlags,
+            uint uTimeout,
+            out IntPtr lpdwResult);
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -74,6 +141,10 @@ namespace PowerGuard
 
         [DllImport("dwmapi.dll", PreserveSig = true)]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("powrprof.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetPwrCapabilities(out SYSTEM_POWER_CAPABILITIES lpSystemPowerCapabilities);
 
         [DllImport("powrprof.dll")]
         private static extern uint PowerGetActiveScheme(IntPtr UserRootPowerKey, out IntPtr ActivePolicyGuid);
@@ -141,8 +212,25 @@ namespace PowerGuard
             }
         }
 
-        public static void TriggerSleep()
+        public static bool IsModernStandby()
         {
+            try
+            {
+                SYSTEM_POWER_CAPABILITIES caps;
+                if (GetPwrCapabilities(out caps))
+                {
+                    return caps.AoAc && !caps.SystemS3;
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        public static bool TriggerSleep(IntPtr windowHandle)
+        {
+            // Release keep-awake lock first
             SetKeepAwake(false);
             try
             {
@@ -151,29 +239,52 @@ namespace PowerGuard
             catch
             {
             }
+
+            if (IsModernStandby())
+            {
+                // On Modern Standby (S0 Low Power Idle) laptops, SetSuspendState() falls back to S4 Hibernate!
+                // Turning off the display via SC_MONITORPOWER enters TRUE Modern Standby (Event 506),
+                // keeping the ACPI EC awake so AC reconnect (Event 105) immediately wakes the laptop.
+                IntPtr target = (windowHandle != IntPtr.Zero) ? windowHandle : HWND_BROADCAST;
+                IntPtr result;
+                SendMessageTimeout(target, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_OFF), SMTO_ABORTIFHUNG, 2000, out result);
+                return true; // Modern Standby (asynchronous return)
+            }
+
+            // Classic S3 laptop
             Application.SetSuspendState(PowerState.Suspend, false, false);
+            return false;
         }
 
         public static void WakeSystemAndDisplay()
         {
+            // 1. Assert system & display power request
             SetThreadExecutionState(
                 EXECUTION_STATE.ES_CONTINUOUS |
                 EXECUTION_STATE.ES_SYSTEM_REQUIRED |
                 EXECUTION_STATE.ES_DISPLAY_REQUIRED
             );
 
-            INPUT[] inputs = new INPUT[2];
-            inputs[0].type = INPUT_MOUSE;
-            inputs[0].mi.dx = 1;
-            inputs[0].mi.dy = 0;
-            inputs[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+            // 2. Request monitor power-on directly
+            IntPtr result;
+            SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_ON), SMTO_ABORTIFHUNG, 1500, out result);
 
-            inputs[1].type = INPUT_MOUSE;
-            inputs[1].mi.dx = -1;
-            inputs[1].mi.dy = 0;
-            inputs[1].mi.dwFlags = MOUSEEVENTF_MOVE;
+            // 3. Send two separate non-coalescing mouse nudges (+2px, pause, -2px) to force Modern Standby exit (Event 507)
+            INPUT[] step1 = new INPUT[1];
+            step1[0].type = INPUT_MOUSE;
+            step1[0].mi.dx = 2;
+            step1[0].mi.dy = 0;
+            step1[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+            SendInput(1, step1, Marshal.SizeOf(typeof(INPUT)));
 
-            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
+            Thread.Sleep(60);
+
+            INPUT[] step2 = new INPUT[1];
+            step2[0].type = INPUT_MOUSE;
+            step2[0].mi.dx = -2;
+            step2[0].mi.dy = 0;
+            step2[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+            SendInput(1, step2, Marshal.SizeOf(typeof(INPUT)));
         }
 
         public static void ReleaseWakeRequest()
@@ -181,10 +292,7 @@ namespace PowerGuard
             SetThreadExecutionState(EXECUTION_STATE.ES_CONTINUOUS);
         }
 
-        /// <summary>
-        /// Instant (< 0.1ms) native PowrProf read of Require Password on Wakeup (CONSOLELOCK).
-        /// </summary>
-        public static bool GetRequirePasswordOnWake()
+        private static bool GetConsoleLockPowerSetting()
         {
             IntPtr schemePtr = IntPtr.Zero;
             try
@@ -210,9 +318,78 @@ namespace PowerGuard
             return true;
         }
 
+        private static bool GetDelayLockDisabled()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", false))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("DelayLockInterval");
+                        if (val is int)
+                        {
+                            // -1 (0xFFFFFFFF) disables automatic lock on Modern Standby screen-off
+                            return ((int)val) == -1;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        private static void SetDelayLockDisabled(bool disableLock)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Control Panel\Desktop"))
+                {
+                    if (key != null)
+                    {
+                        int dwordVal = disableLock ? -1 : 0; // 0xFFFFFFFF = Never lock, 0 = Lock immediately
+                        key.SetValue("DelayLockInterval", dwordVal, RegistryValueKind.DWord);
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>
+        /// Instant (< 0.1ms) check of BOTH CONSOLELOCK and Modern Standby DelayLockInterval.
+        /// </summary>
+        public static bool GetRequirePasswordOnWake()
+        {
+            bool consoleLock = GetConsoleLockPowerSetting();
+            if (IsModernStandby())
+            {
+                // On Modern Standby, password is only fully disabled when BOTH CONSOLELOCK=0 and DelayLockInterval=0xFFFFFFFF
+                return consoleLock || !GetDelayLockDisabled();
+            }
+            return consoleLock;
+        }
+
         public static bool SetRequirePasswordOnWake(bool requirePassword, out string errorMessage)
         {
             errorMessage = null;
+
+            // Update Modern Standby per-user DelayLockInterval immediately (no UAC needed for HKCU)
+            if (IsModernStandby())
+            {
+                SetDelayLockDisabled(!requirePassword);
+            }
+
+            // Only elevate for CONSOLELOCK if the power scheme value actually needs changing
+            bool currentConsoleLock = GetConsoleLockPowerSetting();
+            if (currentConsoleLock == requirePassword)
+            {
+                return true;
+            }
+
             int target = requirePassword ? 1 : 0;
             string cmdArgs = string.Format(
                 "/c powercfg /setacvalueindex SCHEME_CURRENT SUB_NONE CONSOLELOCK {0} && powercfg /setdcvalueindex SCHEME_CURRENT SUB_NONE CONSOLELOCK {0} && powercfg /setactive SCHEME_CURRENT",
@@ -236,9 +413,14 @@ namespace PowerGuard
                     }
                 }
 
-                bool actual = GetRequirePasswordOnWake();
+                bool actual = GetConsoleLockPowerSetting();
                 if (actual != requirePassword)
                 {
+                    // Revert DelayLockInterval if UAC was declined
+                    if (IsModernStandby())
+                    {
+                        SetDelayLockDisabled(!actual);
+                    }
                     errorMessage = "Administrator permission was not granted.";
                     return false;
                 }
@@ -246,6 +428,10 @@ namespace PowerGuard
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
+                if (IsModernStandby())
+                {
+                    SetDelayLockDisabled(!GetConsoleLockPowerSetting());
+                }
                 errorMessage = (ex.NativeErrorCode == 1223)
                     ? "UAC prompt cancelled"
                     : ex.Message;
