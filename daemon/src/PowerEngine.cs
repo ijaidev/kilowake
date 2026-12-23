@@ -3,73 +3,78 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using System.Security;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace PowerGuard
+namespace PowerGuard.Daemon
 {
+    [DataContract]
     public class BatteryTelemetry
     {
-        public bool IsOnAC { get; set; }
-        public bool IsUnplugged { get; set; }
-        public bool HasBattery { get; set; }
-        public bool Charging { get; set; }
-        public bool Discharging { get; set; }
-        public int Percent { get; set; }
-        public double ExactPercent { get; set; }
-        public uint MaxCapacityMwh { get; set; }
-        public uint RemainingCapacityMwh { get; set; }
-        public int RateMw { get; set; }
-        public double Watts { get; set; }
-        public uint EstimatedSeconds { get; set; }
-        public int MinutesToThreshold { get; set; }
-        public string StatusLabel { get; set; }
+        [DataMember] public bool IsOnAC { get; set; }
+        [DataMember] public bool IsUnplugged { get; set; }
+        [DataMember] public bool HasBattery { get; set; }
+        [DataMember] public bool Charging { get; set; }
+        [DataMember] public bool Discharging { get; set; }
+        [DataMember] public int Percent { get; set; }
+        [DataMember] public double ExactPercent { get; set; }
+        [DataMember] public uint MaxCapacityMwh { get; set; }
+        [DataMember] public uint RemainingCapacityMwh { get; set; }
+        [DataMember] public int RateMw { get; set; }
+        [DataMember] public double Watts { get; set; }
+        [DataMember] public uint EstimatedSeconds { get; set; }
+        [DataMember] public int MinutesToThreshold { get; set; }
+        [DataMember] public string StatusLabel { get; set; }
     }
 
+    [DataContract]
     public class BatteryHardwareInfo
     {
-        public bool Available { get; set; }
-        public uint DesignedCapacityMwh { get; set; }
-        public uint FullChargedCapacityMwh { get; set; }
-        public double HealthPercent { get; set; }
-        public double WearPercent { get; set; }
-        public uint CycleCount { get; set; }
-        public uint VoltageMv { get; set; }
-        public string Chemistry { get; set; }
-        public string DeviceName { get; set; }
-        public string Manufacturer { get; set; }
+        [DataMember] public bool Available { get; set; }
+        [DataMember] public uint DesignedCapacityMwh { get; set; }
+        [DataMember] public uint FullChargedCapacityMwh { get; set; }
+        [DataMember] public double HealthPercent { get; set; }
+        [DataMember] public double WearPercent { get; set; }
+        [DataMember] public uint CycleCount { get; set; }
+        [DataMember] public uint VoltageMv { get; set; }
+        [DataMember] public string Chemistry { get; set; }
+        [DataMember] public string DeviceName { get; set; }
+        [DataMember] public string Manufacturer { get; set; }
     }
 
+    [DataContract]
     public class WindowsPowerSettings
     {
-        public int PowerMode { get; set; } // 0=Efficiency, 1=Balanced, 2=Performance
-        public int LidActionAc { get; set; }
-        public int LidActionDc { get; set; }
-        public int PowerButtonAc { get; set; }
-        public int PowerButtonDc { get; set; }
-        public int DisplayTimeoutAcMin { get; set; }
-        public int DisplayTimeoutDcMin { get; set; }
-        public int SleepTimeoutAcMin { get; set; }
-        public int SleepTimeoutDcMin { get; set; }
-        public int HibernateTimeoutDcMin { get; set; }
-        public int AcUnattendedSleepSec { get; set; }
-        public int CriticalBatteryPercentDc { get; set; }
-        public int CriticalBatteryActionDc { get; set; }
-        public int LowBatteryPercentDc { get; set; }
-        public bool RequirePasswordOnWake { get; set; }
+        [DataMember] public int PowerMode { get; set; }
+        [DataMember] public int LidActionAc { get; set; }
+        [DataMember] public int LidActionDc { get; set; }
+        [DataMember] public int PowerButtonAc { get; set; }
+        [DataMember] public int PowerButtonDc { get; set; }
+        [DataMember] public int DisplayTimeoutAcMin { get; set; }
+        [DataMember] public int DisplayTimeoutDcMin { get; set; }
+        [DataMember] public int SleepTimeoutAcMin { get; set; }
+        [DataMember] public int SleepTimeoutDcMin { get; set; }
+        [DataMember] public int HibernateTimeoutDcMin { get; set; }
+        [DataMember] public int AcUnattendedSleepSec { get; set; }
+        [DataMember] public int CriticalBatteryPercentDc { get; set; }
+        [DataMember] public int CriticalBatteryActionDc { get; set; }
+        [DataMember] public int LowBatteryPercentDc { get; set; }
+        [DataMember] public bool RequirePasswordOnWake { get; set; }
     }
 
+    [DataContract]
     public class SystemHealthReport
     {
-        public bool IsModernStandby { get; set; }
-        public bool WakeTaskEnabled { get; set; }
-        public bool StartupTaskEnabled { get; set; }
-        public int BatteryHibernateMinutes { get; set; }
-        public int AcUnattendedSleepSeconds { get; set; }
-        public bool RequirePasswordOnWake { get; set; }
+        [DataMember] public bool IsModernStandby { get; set; }
+        [DataMember] public bool WakeTaskEnabled { get; set; }
+        [DataMember] public bool StartupTaskEnabled { get; set; }
+        [DataMember] public int BatteryHibernateMinutes { get; set; }
+        [DataMember] public int AcUnattendedSleepSeconds { get; set; }
+        [DataMember] public bool RequirePasswordOnWake { get; set; }
     }
 
     public sealed class PowerNotificationRegistration : IDisposable
@@ -108,7 +113,6 @@ namespace PowerGuard
         public const string MonitorTaskName = "BatteryAutoSleep_Monitor";
         public const string WakeTaskName = "BatteryAutoSleep_WakeOnAC";
 
-        // Broadcast & Power Setting GUIDs
         public const int WM_POWERBROADCAST = 0x0218;
         public const int PBT_APMRESUMESUSPEND = 0x0007;
         public const int PBT_APMRESUMEAUTOMATIC = 0x0012;
@@ -120,12 +124,10 @@ namespace PowerGuard
         public static readonly Guid GUID_LIDSWITCH_STATE_CHANGE = new Guid("ba3e0f4d-b817-4094-a2d1-d56379e6a0f3");
         public static readonly Guid GUID_POWER_SAVING_STATUS = new Guid("e00958c0-c213-4ace-ac77-fecced2eeea5");
 
-        // Windows 11 Power Mode Overlay GUIDs
         private static readonly Guid OVERLAY_BETTER_BATTERY = new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a");
         private static readonly Guid OVERLAY_BALANCED = Guid.Empty;
         private static readonly Guid OVERLAY_BEST_PERFORMANCE = new Guid("ded574b5-45a0-4f42-8737-46345c09c238");
 
-        // Power Subgroup & Setting GUIDs
         private static readonly Guid GUID_SUB_NONE = new Guid("fea3413e-7e05-4911-9a71-700331f1c294");
         private static readonly Guid GUID_CONSOLELOCK = new Guid("0e796bdb-100d-47d6-a2d5-f7d2daa51f51");
         private static readonly Guid GUID_SUB_VIDEO = new Guid("7516b95f-f776-4464-8c53-06167f40cc99");
@@ -158,35 +160,14 @@ namespace PowerGuard
         private const uint SMTO_ABORTIFHUNG = 0x0002;
         private static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
 
-        // Windows 11 DWM Liquid Glass Attributes
-        private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-        private const int DWMWA_BORDER_COLOR = 34;
-        private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
-        private const int GWL_STYLE = -16;
-        private const int WS_SYSMENU = 0x00080000;
-        private const uint SWP_NOSIZE = 0x0001;
-        private const uint SWP_NOMOVE = 0x0002;
-        private const uint SWP_NOZORDER = 0x0004;
-        private const uint SWP_FRAMECHANGED = 0x0020;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MARGINS { public int Left, Right, Top, Bottom; }
-
         [StructLayout(LayoutKind.Sequential)]
         private struct SYSTEM_BATTERY_STATE
         {
-            [MarshalAs(UnmanagedType.I1)] public bool AcOnLine;
-            [MarshalAs(UnmanagedType.I1)] public bool BatteryPresent;
-            [MarshalAs(UnmanagedType.I1)] public bool Charging;
-            [MarshalAs(UnmanagedType.I1)] public bool Discharging;
+            [MarshalAs(UnmanagedType.I1)] public bool AcOnLine, BatteryPresent, Charging, Discharging;
             public byte Spare1, Spare2, Spare3, Spare4;
-            public uint MaxCapacity;
-            public uint RemainingCapacity;
+            public uint MaxCapacity, RemainingCapacity;
             public int Rate;
-            public uint EstimatedTime;
-            public uint DefaultAlert1;
-            public uint DefaultAlert2;
+            public uint EstimatedTime, DefaultAlert1, DefaultAlert2;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -204,50 +185,29 @@ namespace PowerGuard
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct REASON_CONTEXT
         {
-            public uint Version;
-            public uint Flags;
+            public uint Version, Flags;
             [MarshalAs(UnmanagedType.LPWStr)] public string SimpleReasonString;
             public IntPtr Pad1, Pad2;
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        public struct POWERBROADCAST_SETTING_HEADER
-        {
-            public Guid PowerSetting;
-            public uint DataLength;
-            public int Data;
-        }
+        public struct POWERBROADCAST_SETTING_HEADER { public Guid PowerSetting; public uint DataLength; public int Data; }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct SP_DEVICE_INTERFACE_DATA { public uint cbSize; public Guid InterfaceClassGuid; public uint Flags; public IntPtr Reserved; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct BATTERY_QUERY_INFORMATION { public uint BatteryTag; public int InformationLevel; public int AtRate; }
-
+        [StructLayout(LayoutKind.Sequential)] private struct SP_DEVICE_INTERFACE_DATA { public uint cbSize; public Guid InterfaceClassGuid; public uint Flags; public IntPtr Reserved; }
+        [StructLayout(LayoutKind.Sequential)] private struct BATTERY_QUERY_INFORMATION { public uint BatteryTag; public int InformationLevel, AtRate; }
         [StructLayout(LayoutKind.Sequential)]
         private struct BATTERY_INFORMATION
         {
-            public uint Capabilities;
-            public byte Technology;
+            public uint Capabilities; public byte Technology;
             [MarshalAs(UnmanagedType.ByValArray, SizeConst = 3)] public byte[] Reserved;
             [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)] public byte[] Chemistry;
             public uint DesignedCapacity, FullChargedCapacity, DefaultAlert1, DefaultAlert2, CriticalBias, CycleCount;
         }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct BATTERY_WAIT_STATUS { public uint BatteryTag, Timeout, PowerState, LowCapacity, HighCapacity; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct BATTERY_STATUS { public uint PowerState, Capacity, Voltage; public int Rate; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct INPUT { public uint type; public MOUSEINPUT mi; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct LASTINPUTINFO { public uint cbSize, dwTime; }
+        [StructLayout(LayoutKind.Sequential)] private struct BATTERY_WAIT_STATUS { public uint BatteryTag, Timeout, PowerState, LowCapacity, HighCapacity; }
+        [StructLayout(LayoutKind.Sequential)] private struct BATTERY_STATUS { public uint PowerState, Capacity, Voltage; public int Rate; }
+        [StructLayout(LayoutKind.Sequential)] private struct INPUT { public uint type; public MOUSEINPUT mi; }
+        [StructLayout(LayoutKind.Sequential)] private struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Sequential)] private struct LASTINPUTINFO { public uint cbSize, dwTime; }
 
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr PowerCreateRequest(ref REASON_CONTEXT Context);
         [DllImport("kernel32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool PowerSetRequest(IntPtr h, int type);
@@ -272,12 +232,6 @@ namespace PowerGuard
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)] private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
         [DllImport("user32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] public static extern bool DestroyIcon(IntPtr hIcon);
         [DllImport("user32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] public static extern bool LockWorkStation();
-        [DllImport("user32.dll", SetLastError = true)] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-        [DllImport("user32.dll", SetLastError = true)] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
-        [DllImport("user32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-
-        [DllImport("dwmapi.dll", PreserveSig = true)] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-        [DllImport("dwmapi.dll", PreserveSig = true)] private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS pMarInset);
 
         [DllImport("powrprof.dll", SetLastError = true)] private static extern uint CallNtPowerInformation(int level, IntPtr inBuf, uint inSz, IntPtr outBuf, uint outSz);
         [DllImport("powrprof.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetPwrCapabilities(out SYSTEM_POWER_CAPABILITIES caps);
@@ -295,44 +249,6 @@ namespace PowerGuard
         public static string ActivePowerRequestMode
         {
             get { lock (PowerReqLock) { return _activePowerReqMode; } }
-        }
-
-        /// <summary>
-        /// Applies native Windows 11 Liquid Glass (Acrylic / Mica / Solid) full-frame DWM backdrop.
-        /// </summary>
-        public static void ApplyLiquidGlassBackdrop(IntPtr hwnd, string style)
-        {
-            try
-            {
-                // Strip WS_SYSMENU so Windows 11 DWM never draws ghost native min/max/close glyphs behind our custom glass caption buttons
-                int winStyle = GetWindowLong(hwnd, GWL_STYLE);
-                if ((winStyle & WS_SYSMENU) != 0)
-                {
-                    SetWindowLong(hwnd, GWL_STYLE, winStyle & ~WS_SYSMENU);
-                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
-                }
-
-                int dark = 1;
-                DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
-
-                int round = 2; // DWMWCP_ROUND
-                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
-
-                // Luminous subtle glass border #475A78 -> 0x00785A47
-                int borderColor = 0x00785A47;
-                DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
-
-                MARGINS margins = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-                DwmExtendFrameIntoClientArea(hwnd, ref margins);
-
-                int backdropType = 3; // DWMSBT_TRANSIENTWINDOW (Acrylic Liquid Glass Blur)
-                if (style == "Mica") backdropType = 2; // DWMSBT_MAINWINDOW
-                else if (style == "Solid") backdropType = 1; // DWMSBT_NONE
-                DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdropType, sizeof(int));
-            }
-            catch
-            {
-            }
         }
 
         public static void TrimMemory()
@@ -386,7 +302,7 @@ namespace PowerGuard
                     if (t.HasBattery)
                     {
                         double exact = Math.Max(0.0, Math.Min(100.0, (100.0 * bs.RemainingCapacity) / bs.MaxCapacity));
-                        t.ExactPercent = exact;
+                        t.ExactPercent = Math.Round(exact, 1);
                         t.Percent = (int)Math.Round(exact);
 
                         if (t.IsUnplugged && bs.Rate < -300 && t.Percent > sleepThresholdPercent)
@@ -413,9 +329,7 @@ namespace PowerGuard
                     }
                     else
                     {
-                        t.StatusLabel = (t.RateMw < -300)
-                            ? string.Format("On Battery · {0:0.0} W", t.Watts)
-                            : "On Battery";
+                        t.StatusLabel = (t.RateMw < -300) ? string.Format("On Battery · {0:0.0} W", t.Watts) : "On Battery";
                     }
                     return t;
                 }
@@ -433,27 +347,16 @@ namespace PowerGuard
             return t;
         }
 
-        /// <summary>
-        /// Direct kernel IOCTL battery probe (Design Capacity, Health %, Chemistry, Voltage, Cycle Count, Model) — no admin needed!
-        /// </summary>
         public static BatteryHardwareInfo GetBatteryHardwareInfo()
         {
-            BatteryHardwareInfo info = new BatteryHardwareInfo
-            {
-                Chemistry = "LIon",
-                DeviceName = "System Battery",
-                Manufacturer = "Unknown"
-            };
-
+            BatteryHardwareInfo info = new BatteryHardwareInfo { Chemistry = "LIon", DeviceName = "System Battery", Manufacturer = "Unknown" };
             Guid g = GUID_DEVCLASS_BATTERY;
             IntPtr hDev = SetupDiGetClassDevs(ref g, IntPtr.Zero, IntPtr.Zero, 0x12);
             if (hDev == IntPtr.Zero || hDev == new IntPtr(-1)) return info;
-
             try
             {
                 SP_DEVICE_INTERFACE_DATA did = new SP_DEVICE_INTERFACE_DATA { cbSize = (uint)Marshal.SizeOf(typeof(SP_DEVICE_INTERFACE_DATA)) };
                 if (!SetupDiEnumDeviceInterfaces(hDev, IntPtr.Zero, ref g, 0, ref did)) return info;
-
                 uint reqSize;
                 SetupDiGetDeviceInterfaceDetail(hDev, ref did, IntPtr.Zero, 0, out reqSize, IntPtr.Zero);
                 IntPtr detailBuf = Marshal.AllocHGlobal((int)reqSize);
@@ -462,10 +365,8 @@ namespace PowerGuard
                     Marshal.WriteInt32(detailBuf, IntPtr.Size == 8 ? 8 : 6);
                     if (!SetupDiGetDeviceInterfaceDetail(hDev, ref did, detailBuf, reqSize, out reqSize, IntPtr.Zero)) return info;
                     string devPath = Marshal.PtrToStringAuto(IntPtr.Add(detailBuf, 4));
-
                     IntPtr hBat = CreateFile(devPath, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
                     if (hBat == new IntPtr(-1)) return info;
-
                     try
                     {
                         uint ret;
@@ -476,7 +377,6 @@ namespace PowerGuard
                         Marshal.FreeHGlobal(pIn); Marshal.FreeHGlobal(pOut);
                         if (!okTag || tag == 0) return info;
 
-                        // Level 0 = BatteryInformation
                         BATTERY_QUERY_INFORMATION bqi = new BATTERY_QUERY_INFORMATION { BatteryTag = tag, InformationLevel = 0 };
                         int bqiSz = Marshal.SizeOf(typeof(BATTERY_QUERY_INFORMATION));
                         int biSz = Marshal.SizeOf(typeof(BATTERY_INFORMATION));
@@ -491,21 +391,17 @@ namespace PowerGuard
                             info.CycleCount = bi.CycleCount;
                             if (bi.DesignedCapacity > 0)
                             {
-                                info.HealthPercent = Math.Min(100.0, (100.0 * bi.FullChargedCapacity) / bi.DesignedCapacity);
-                                info.WearPercent = Math.Max(0.0, 100.0 - info.HealthPercent);
+                                info.HealthPercent = Math.Round(Math.Min(100.0, (100.0 * bi.FullChargedCapacity) / bi.DesignedCapacity), 1);
+                                info.WearPercent = Math.Round(Math.Max(0.0, 100.0 - info.HealthPercent), 1);
                             }
                             string chem = Encoding.ASCII.GetString(bi.Chemistry).Trim('\0').Trim();
                             if (!string.IsNullOrEmpty(chem)) info.Chemistry = chem;
                         }
                         Marshal.FreeHGlobal(pBqi); Marshal.FreeHGlobal(pBi);
 
-                        // Device Name (Level 4) & Manufacturer (Level 6)
-                        string devName = QueryBatteryString(hBat, tag, 4);
-                        if (!string.IsNullOrEmpty(devName)) info.DeviceName = devName;
-                        string mfr = QueryBatteryString(hBat, tag, 6);
-                        if (!string.IsNullOrEmpty(mfr)) info.Manufacturer = mfr;
+                        string dn = QueryBatteryString(hBat, tag, 4); if (!string.IsNullOrEmpty(dn)) info.DeviceName = dn;
+                        string mf = QueryBatteryString(hBat, tag, 6); if (!string.IsNullOrEmpty(mf)) info.Manufacturer = mf;
 
-                        // Status (Voltage)
                         BATTERY_WAIT_STATUS bws = new BATTERY_WAIT_STATUS { BatteryTag = tag };
                         int bwsSz = Marshal.SizeOf(typeof(BATTERY_WAIT_STATUS));
                         int bsSz = Marshal.SizeOf(typeof(BATTERY_STATUS));
@@ -524,7 +420,6 @@ namespace PowerGuard
             }
             catch { }
             finally { SetupDiDestroyDeviceInfoList(hDev); }
-
             return info;
         }
 
@@ -538,9 +433,7 @@ namespace PowerGuard
             {
                 uint ret;
                 if (DeviceIoControl(hBat, 0x294044, pBqi, (uint)bqiSz, pStr, 256, out ret, IntPtr.Zero) && ret > 0)
-                {
                     return (Marshal.PtrToStringUni(pStr) ?? string.Empty).Trim();
-                }
             }
             catch { }
             finally { Marshal.FreeHGlobal(pBqi); Marshal.FreeHGlobal(pStr); }
@@ -554,9 +447,9 @@ namespace PowerGuard
                 Guid ov;
                 if (PowerGetEffectiveOverlayScheme(out ov) == 0)
                 {
-                    if (ov == OVERLAY_BETTER_BATTERY) return 0; // Efficiency
-                    if (ov == OVERLAY_BEST_PERFORMANCE) return 2; // Performance
-                    return 1; // Balanced
+                    if (ov == OVERLAY_BETTER_BATTERY) return 0;
+                    if (ov == OVERLAY_BEST_PERFORMANCE) return 2;
+                    return 1;
                 }
             }
             catch { }
@@ -584,14 +477,12 @@ namespace PowerGuard
             s.LidActionDc = TryReadPowerSetting(GUID_SUB_BUTTONS, GUID_LIDACTION, false, out v) ? (int)v : 1;
             s.PowerButtonAc = TryReadPowerSetting(GUID_SUB_BUTTONS, GUID_PBUTTONACTION, true, out v) ? (int)v : 1;
             s.PowerButtonDc = TryReadPowerSetting(GUID_SUB_BUTTONS, GUID_PBUTTONACTION, false, out v) ? (int)v : 1;
-
             s.DisplayTimeoutAcMin = TryReadPowerSetting(GUID_SUB_VIDEO, GUID_VIDEOIDLE, true, out v) ? SecToMin(v) : 0;
             s.DisplayTimeoutDcMin = TryReadPowerSetting(GUID_SUB_VIDEO, GUID_VIDEOIDLE, false, out v) ? SecToMin(v) : 3;
             s.SleepTimeoutAcMin = TryReadPowerSetting(GUID_SUB_SLEEP, GUID_STANDBYIDLE, true, out v) ? SecToMin(v) : 0;
             s.SleepTimeoutDcMin = TryReadPowerSetting(GUID_SUB_SLEEP, GUID_STANDBYIDLE, false, out v) ? SecToMin(v) : 3;
             s.HibernateTimeoutDcMin = TryReadPowerSetting(GUID_SUB_SLEEP, GUID_HIBERNATEIDLE, false, out v) ? SecToMin(v) : 0;
             s.AcUnattendedSleepSec = TryReadPowerSetting(GUID_SUB_SLEEP, GUID_UNATTENDSLEEP, true, out v) ? (int)v : 0;
-
             s.CriticalBatteryPercentDc = TryReadPowerSetting(GUID_SUB_BATTERY, GUID_BATLEVELCRIT, false, out v) ? (int)v : 15;
             s.CriticalBatteryActionDc = TryReadPowerSetting(GUID_SUB_BATTERY, GUID_BATACTIONCRIT, false, out v) ? (int)v : 2;
             s.LowBatteryPercentDc = TryReadPowerSetting(GUID_SUB_BATTERY, GUID_BATLEVELLOW, false, out v) ? (int)v : 25;
@@ -617,7 +508,6 @@ namespace PowerGuard
                 if (!enabled) { ReleasePowerRequestLocked(); return; }
                 string desired = (mode == "Execution") ? "Execution" : "Display";
                 if (_powerReqHandle != IntPtr.Zero && _activePowerReqMode == desired) return;
-
                 ReleasePowerRequestLocked();
 
                 REASON_CONTEXT ctx = new REASON_CONTEXT
@@ -630,12 +520,7 @@ namespace PowerGuard
                 };
 
                 _powerReqHandle = PowerCreateRequest(ref ctx);
-                if (_powerReqHandle == IntPtr.Zero || _powerReqHandle == new IntPtr(-1))
-                {
-                    _powerReqHandle = IntPtr.Zero;
-                    return;
-                }
-
+                if (_powerReqHandle == IntPtr.Zero || _powerReqHandle == new IntPtr(-1)) { _powerReqHandle = IntPtr.Zero; return; }
                 if (desired == "Display")
                 {
                     _reqDisplayHeld = PowerSetRequest(_powerReqHandle, PowerRequestDisplayRequired);
@@ -651,10 +536,7 @@ namespace PowerGuard
             }
         }
 
-        public static void DisposePowerRequest()
-        {
-            lock (PowerReqLock) { ReleasePowerRequestLocked(); }
-        }
+        public static void DisposePowerRequest() { lock (PowerReqLock) { ReleasePowerRequestLocked(); } }
 
         private static void ReleasePowerRequestLocked()
         {
@@ -669,44 +551,39 @@ namespace PowerGuard
             _activePowerReqMode = "None";
         }
 
-        public static bool TriggerSleep(IntPtr windowHandle, int currentBatteryPercent)
+        public static bool TriggerSleep(IntPtr hwnd, int currentBatteryPercent)
         {
             SetKeepAwake(false, "Display");
             SleepSessionStore.WriteSleepMarker(DateTime.Now, currentBatteryPercent);
-
             if (IsModernStandby())
             {
-                IntPtr target = (windowHandle != IntPtr.Zero) ? windowHandle : HWND_BROADCAST;
-                IntPtr result;
-                SendMessageTimeout(target, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_OFF), SMTO_ABORTIFHUNG, 2000, out result);
+                IntPtr target = (hwnd != IntPtr.Zero) ? hwnd : HWND_BROADCAST;
+                IntPtr res;
+                SendMessageTimeout(target, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_OFF), SMTO_ABORTIFHUNG, 2000, out res);
                 return true;
             }
-
             Application.SetSuspendState(PowerState.Suspend, false, false);
             return false;
         }
 
-        public static void TurnScreenOff(IntPtr windowHandle)
+        public static void TurnScreenOff(IntPtr hwnd)
         {
-            IntPtr target = (windowHandle != IntPtr.Zero) ? windowHandle : HWND_BROADCAST;
-            IntPtr result;
-            SendMessageTimeout(target, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_OFF), SMTO_ABORTIFHUNG, 1500, out result);
+            IntPtr target = (hwnd != IntPtr.Zero) ? hwnd : HWND_BROADCAST;
+            IntPtr res;
+            SendMessageTimeout(target, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_OFF), SMTO_ABORTIFHUNG, 1500, out res);
         }
 
         public static void WakeSystemAndDisplay()
         {
             SetKeepAwake(true, "Display");
+            IntPtr res;
+            SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_ON), SMTO_ABORTIFHUNG, 1500, out res);
 
-            IntPtr result;
-            SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_ON), SMTO_ABORTIFHUNG, 1500, out result);
-
-            INPUT[] step1 = new INPUT[1];
-            step1[0].type = INPUT_MOUSE; step1[0].mi.dx = 2; step1[0].mi.dwFlags = MOUSEEVENTF_MOVE;
-            SendInput(1, step1, Marshal.SizeOf(typeof(INPUT)));
+            INPUT[] s1 = new INPUT[1]; s1[0].type = INPUT_MOUSE; s1[0].mi.dx = 2; s1[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+            SendInput(1, s1, Marshal.SizeOf(typeof(INPUT)));
             Thread.Sleep(60);
-            INPUT[] step2 = new INPUT[1];
-            step2[0].type = INPUT_MOUSE; step2[0].mi.dx = -2; step2[0].mi.dwFlags = MOUSEEVENTF_MOVE;
-            SendInput(1, step2, Marshal.SizeOf(typeof(INPUT)));
+            INPUT[] s2 = new INPUT[1]; s2[0].type = INPUT_MOUSE; s2[0].mi.dx = -2; s2[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+            SendInput(1, s2, Marshal.SizeOf(typeof(INPUT)));
         }
 
         public static double WaitForNetworkReady(int maxSeconds)
@@ -727,8 +604,7 @@ namespace PowerGuard
                                 && nic.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
                             {
                                 IPInterfaceProperties props = nic.GetIPProperties();
-                                if (props.GatewayAddresses != null && props.GatewayAddresses.Count > 0)
-                                    return sw.Elapsed.TotalSeconds;
+                                if (props.GatewayAddresses != null && props.GatewayAddresses.Count > 0) return sw.Elapsed.TotalSeconds;
                             }
                         }
                     }
@@ -744,8 +620,7 @@ namespace PowerGuard
             string outPath = Path.Combine(AppConfig.BaseDir, "windows-battery-report.html");
             int ec;
             RunHiddenCommand("powercfg.exe", string.Format("/batteryreport /output \"{0}\"", outPath), out ec);
-            if (ec == 0 && File.Exists(outPath)) return outPath;
-            return null;
+            return (ec == 0 && File.Exists(outPath)) ? outPath : null;
         }
 
         public static bool GetConsoleLockPowerSetting()
@@ -760,11 +635,7 @@ namespace PowerGuard
             {
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", false))
                 {
-                    if (key != null)
-                    {
-                        object val = key.GetValue("DelayLockInterval");
-                        if (val is int) return ((int)val) == -1;
-                    }
+                    if (key != null) { object val = key.GetValue("DelayLockInterval"); if (val is int) return ((int)val) == -1; }
                 }
             }
             catch { }
@@ -785,8 +656,8 @@ namespace PowerGuard
 
         public static bool GetRequirePasswordOnWake()
         {
-            bool consoleLock = GetConsoleLockPowerSetting();
-            return IsModernStandby() ? (consoleLock || !GetDelayLockDisabled()) : consoleLock;
+            bool cl = GetConsoleLockPowerSetting();
+            return IsModernStandby() ? (cl || !GetDelayLockDisabled()) : cl;
         }
 
         public static bool SetRequirePasswordOnWake(bool requirePassword, out string errorMessage)
@@ -804,7 +675,6 @@ namespace PowerGuard
             {
                 ProcessStartInfo psi = new ProcessStartInfo { FileName = "cmd.exe", Arguments = cmdArgs, UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
                 using (Process p = Process.Start(psi)) { if (p != null) p.WaitForExit(15000); }
-
                 bool actual = GetConsoleLockPowerSetting();
                 if (actual != requirePassword)
                 {
@@ -820,11 +690,7 @@ namespace PowerGuard
                 errorMessage = (ex.NativeErrorCode == 1223) ? "UAC prompt cancelled" : ex.Message;
                 return false;
             }
-            catch (Exception ex)
-            {
-                errorMessage = ex.Message;
-                return false;
-            }
+            catch (Exception ex) { errorMessage = ex.Message; return false; }
         }
 
         public static int GetBatteryHibernateMinutes()
@@ -853,16 +719,13 @@ namespace PowerGuard
 
         private static bool TryReadPowerSetting(Guid subGroup, Guid setting, bool readAc, out uint val)
         {
-            val = 0;
-            IntPtr schemePtr = IntPtr.Zero;
+            val = 0; IntPtr schemePtr = IntPtr.Zero;
             try
             {
                 if (PowerGetActiveScheme(IntPtr.Zero, out schemePtr) == 0 && schemePtr != IntPtr.Zero)
                 {
                     Guid sub = subGroup; Guid set = setting;
-                    uint res = readAc
-                        ? PowerReadACValueIndex(IntPtr.Zero, schemePtr, ref sub, ref set, out val)
-                        : PowerReadDCValueIndex(IntPtr.Zero, schemePtr, ref sub, ref set, out val);
+                    uint res = readAc ? PowerReadACValueIndex(IntPtr.Zero, schemePtr, ref sub, ref set, out val) : PowerReadDCValueIndex(IntPtr.Zero, schemePtr, ref sub, ref set, out val);
                     return res == 0;
                 }
             }
@@ -886,7 +749,7 @@ namespace PowerGuard
             catch { return false; }
         }
 
-        public static bool SetStartupTask(bool enabled, string exePath)
+        public static bool SetStartupTask(bool enabled, string daemonExePath)
         {
             try
             {
@@ -896,17 +759,17 @@ namespace PowerGuard
                 dynamic folder = svc.GetFolder("\\");
                 if (!enabled)
                 {
-                    try { dynamic existing = folder.GetTask(MonitorTaskName); existing.Enabled = false; return true; }
+                    try { dynamic ex = folder.GetTask(MonitorTaskName); ex.Enabled = false; return true; }
                     catch { return true; }
                 }
                 string user = Environment.UserDomainName + "\\" + Environment.UserName;
-                folder.RegisterTask(MonitorTaskName, BuildMonitorTaskXml(user, exePath), 6, null, null, 3, null);
+                folder.RegisterTask(MonitorTaskName, BuildMonitorTaskXml(user, daemonExePath), 6, null, null, 3, null);
                 return true;
             }
             catch { return false; }
         }
 
-        public static bool SetWakeOnACTask(bool enabled, string exePath)
+        public static bool SetWakeOnACTask(bool enabled, string daemonExePath)
         {
             try
             {
@@ -916,11 +779,11 @@ namespace PowerGuard
                 dynamic folder = svc.GetFolder("\\");
                 if (!enabled)
                 {
-                    try { dynamic existing = folder.GetTask(WakeTaskName); existing.Enabled = false; return true; }
+                    try { dynamic ex = folder.GetTask(WakeTaskName); ex.Enabled = false; return true; }
                     catch { return true; }
                 }
                 string user = Environment.UserDomainName + "\\" + Environment.UserName;
-                folder.RegisterTask(WakeTaskName, BuildWakeTaskXml(user, exePath), 6, null, null, 3, null);
+                folder.RegisterTask(WakeTaskName, BuildWakeTaskXml(user, daemonExePath), 6, null, null, 3, null);
                 return true;
             }
             catch { return false; }
@@ -939,12 +802,12 @@ namespace PowerGuard
             };
         }
 
-        public static bool OptimizeAllForWakeOnAC(string exePath)
+        public static bool OptimizeAllForWakeOnAC(string daemonExePath)
         {
             bool a = SetBatteryHibernateMinutes(0);
             bool b = SetAcUnattendedSleepSeconds(0);
-            bool c = SetWakeOnACTask(true, exePath);
-            bool d = SetStartupTask(true, exePath);
+            bool c = SetWakeOnACTask(true, daemonExePath);
+            bool d = SetStartupTask(true, daemonExePath);
             return a && b && c && d;
         }
 
@@ -953,7 +816,7 @@ namespace PowerGuard
             string u = SecurityElement.Escape(user); string e = SecurityElement.Escape(exePath);
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
                 "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
-                "  <RegistrationInfo><Author>" + u + "</Author><Description>Starts PowerGuard in the system tray at Windows logon.</Description></RegistrationInfo>\r\n" +
+                "  <RegistrationInfo><Author>" + u + "</Author><Description>Starts headless PowerGuard Daemon in the system tray at login.</Description></RegistrationInfo>\r\n" +
                 "  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + u + "</UserId></LogonTrigger></Triggers>\r\n" +
                 "  <Principals><Principal id=\"Author\"><UserId>" + u + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n" +
                 "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority></Settings>\r\n" +
@@ -967,7 +830,7 @@ namespace PowerGuard
             string q = SecurityElement.Escape("<QueryList><Query Id=\"0\" Path=\"System\"><Select Path=\"System\">*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=105] and EventData[Data[@Name='AcOnline']='true']]</Select></Query></QueryList>");
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
                 "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
-                "  <RegistrationInfo><Author>" + u + "</Author><Description>Wakes the laptop out of Modern Standby when AC power is reconnected.</Description></RegistrationInfo>\r\n" +
+                "  <RegistrationInfo><Author>" + u + "</Author><Description>Wakes laptop out of Modern Standby when AC power reconnects.</Description></RegistrationInfo>\r\n" +
                 "  <Triggers><EventTrigger><Enabled>true</Enabled><Subscription>" + q + "</Subscription></EventTrigger></Triggers>\r\n" +
                 "  <Principals><Principal id=\"Author\"><UserId>" + u + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n" +
                 "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>false</StartWhenAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><WakeToRun>true</WakeToRun><ExecutionTimeLimit>PT2M</ExecutionTimeLimit><Priority>5</Priority></Settings>\r\n" +

@@ -5,48 +5,23 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 
-namespace PowerGuard
+namespace PowerGuard.Daemon
 {
     [DataContract]
     public class AppConfig
     {
-        [DataMember]
-        public bool AutoSleepEnabled { get; set; }
-
-        [DataMember]
-        public int BatteryThresholdPercent { get; set; }
-
-        [DataMember]
-        public int GracePeriodSeconds { get; set; }
-
-        [DataMember]
-        public int PostWakeCooldownSeconds { get; set; }
-
-        [DataMember]
-        public bool AutoWakeEnabled { get; set; }
-
-        [DataMember]
-        public bool OnlyWakeIfSleptByScript { get; set; }
-
-        [DataMember]
-        public bool KeepAwakeOnAC { get; set; }
-
-        /// <summary>"Display" (Screen + CPU) or "Execution" (Background only).</summary>
-        [DataMember]
-        public string KeepAwakeMode { get; set; }
-
-        /// <summary>"Acrylic" (Liquid Glass Blur), "Mica", or "Solid".</summary>
-        [DataMember]
-        public string BackdropStyle { get; set; }
-
-        [DataMember]
-        public bool NotifyBeforeSleep { get; set; }
-
-        [DataMember]
-        public string PostWakeCommand { get; set; }
-
-        [DataMember]
-        public bool EnableLogging { get; set; }
+        [DataMember] public bool AutoSleepEnabled { get; set; }
+        [DataMember] public int BatteryThresholdPercent { get; set; }
+        [DataMember] public int GracePeriodSeconds { get; set; }
+        [DataMember] public int PostWakeCooldownSeconds { get; set; }
+        [DataMember] public bool AutoWakeEnabled { get; set; }
+        [DataMember] public bool OnlyWakeIfSleptByScript { get; set; }
+        [DataMember] public bool KeepAwakeOnAC { get; set; }
+        [DataMember] public string KeepAwakeMode { get; set; }
+        [DataMember] public string BackdropStyle { get; set; }
+        [DataMember] public bool NotifyBeforeSleep { get; set; }
+        [DataMember] public string PostWakeCommand { get; set; }
+        [DataMember] public bool EnableLogging { get; set; }
 
         public AppConfig()
         {
@@ -69,25 +44,21 @@ namespace PowerGuard
         public static string LogPath { get { return Path.Combine(BaseDir, "powerguard.log"); } }
         public static string SessionsPath { get { return Path.Combine(BaseDir, "sessions.json"); } }
         public static string AutoSleepMarkerPath { get { return Path.Combine(BaseDir, "last-auto-sleep.txt"); } }
+        public static string EndpointPath { get { return Path.Combine(BaseDir, "daemon-endpoint.json"); } }
 
         public static AppConfig Load()
         {
             AppConfig defaults = new AppConfig();
             try
             {
-                if (!File.Exists(ConfigPath))
-                {
-                    defaults.Save();
-                    return defaults;
-                }
-
+                if (!File.Exists(ConfigPath)) { defaults.Save(); return defaults; }
                 string json = File.ReadAllText(ConfigPath, Encoding.UTF8);
                 if (string.IsNullOrWhiteSpace(json)) return defaults;
 
-                DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(AppConfig));
+                DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(AppConfig));
                 using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(json)))
                 {
-                    AppConfig loaded = serializer.ReadObject(ms) as AppConfig;
+                    AppConfig loaded = ser.ReadObject(ms) as AppConfig;
                     if (loaded == null) return defaults;
 
                     if (json.IndexOf("AutoSleepEnabled", StringComparison.OrdinalIgnoreCase) < 0) loaded.AutoSleepEnabled = true;
@@ -105,41 +76,27 @@ namespace PowerGuard
                     return loaded;
                 }
             }
-            catch
-            {
-                return defaults;
-            }
+            catch { return defaults; }
         }
 
         public void Save()
         {
             try
             {
-                DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(AppConfig));
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    serializer.WriteObject(ms, this);
-                    string raw = Encoding.UTF8.GetString(ms.ToArray());
-                    File.WriteAllText(ConfigPath, FormatSimpleJson(raw), Encoding.UTF8);
-                }
+                string raw = JsonHelper.Serialize(this);
+                File.WriteAllText(ConfigPath, FormatSimpleJson(raw), Encoding.UTF8);
             }
-            catch
-            {
-            }
+            catch { }
         }
 
-        internal static string FormatSimpleJson(string raw)
+        private static string FormatSimpleJson(string raw)
         {
             StringBuilder sb = new StringBuilder();
             bool inQuotes = false;
             for (int i = 0; i < raw.Length; i++)
             {
                 char c = raw[i];
-                if (c == '"' && (i == 0 || raw[i - 1] != '\\'))
-                {
-                    inQuotes = !inQuotes;
-                    sb.Append(c);
-                }
+                if (c == '"' && (i == 0 || raw[i - 1] != '\\')) { inQuotes = !inQuotes; sb.Append(c); }
                 else if (!inQuotes && c == '{') sb.Append("{\r\n  ");
                 else if (!inQuotes && c == '}') sb.Append("\r\n}");
                 else if (!inQuotes && c == ',') sb.Append(",\r\n  ");
@@ -148,6 +105,14 @@ namespace PowerGuard
             }
             return sb.ToString();
         }
+    }
+
+    [DataContract]
+    public class DaemonEndpointInfo
+    {
+        [DataMember] public string url { get; set; }
+        [DataMember] public string token { get; set; }
+        [DataMember] public int pid { get; set; }
     }
 
     [DataContract]
@@ -164,13 +129,8 @@ namespace PowerGuard
     [DataContract]
     public class SleepSessionStore
     {
-        [DataMember]
-        public List<SleepSessionRecord> Sessions { get; set; }
-
-        public SleepSessionStore()
-        {
-            Sessions = new List<SleepSessionRecord>();
-        }
+        [DataMember] public List<SleepSessionRecord> Sessions { get; set; }
+        public SleepSessionStore() { Sessions = new List<SleepSessionRecord>(); }
 
         public static SleepSessionStore Load()
         {
@@ -178,16 +138,10 @@ namespace PowerGuard
             {
                 if (!File.Exists(AppConfig.SessionsPath)) return new SleepSessionStore();
                 string json = File.ReadAllText(AppConfig.SessionsPath, Encoding.UTF8);
-                DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(SleepSessionStore));
-                using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(json)))
-                {
-                    SleepSessionStore store = ser.ReadObject(ms) as SleepSessionStore;
-                    if (store != null && store.Sessions != null) return store;
-                }
+                SleepSessionStore s = JsonHelper.Deserialize<SleepSessionStore>(json);
+                if (s != null && s.Sessions != null) return s;
             }
-            catch
-            {
-            }
+            catch { }
             return new SleepSessionStore();
         }
 
@@ -196,27 +150,20 @@ namespace PowerGuard
             try
             {
                 SleepSessionStore store = Load();
-                SleepSessionRecord rec = new SleepSessionRecord();
-                rec.SleepTimeIso = sleepTime.ToString("o");
-                rec.WakeTimeIso = wakeTime.ToString("o");
-                rec.SleepBatteryPercent = sleepPct;
-                rec.WakeBatteryPercent = wakePct;
-                rec.DurationSeconds = Math.Max(0, (wakeTime - sleepTime).TotalSeconds);
-                rec.AutoWokeOnAC = autoWokeOnAC;
-
+                SleepSessionRecord rec = new SleepSessionRecord
+                {
+                    SleepTimeIso = sleepTime.ToString("o"),
+                    WakeTimeIso = wakeTime.ToString("o"),
+                    SleepBatteryPercent = sleepPct,
+                    WakeBatteryPercent = wakePct,
+                    DurationSeconds = Math.Max(0, (wakeTime - sleepTime).TotalSeconds),
+                    AutoWokeOnAC = autoWokeOnAC
+                };
                 store.Sessions.Add(rec);
                 while (store.Sessions.Count > 100) store.Sessions.RemoveAt(0);
-
-                DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(SleepSessionStore));
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    ser.WriteObject(ms, store);
-                    File.WriteAllText(AppConfig.SessionsPath, Encoding.UTF8.GetString(ms.ToArray()), Encoding.UTF8);
-                }
+                File.WriteAllText(AppConfig.SessionsPath, JsonHelper.Serialize(store), Encoding.UTF8);
             }
-            catch
-            {
-            }
+            catch { }
         }
 
         public static void WriteSleepMarker(DateTime sleepTime, int batteryPct)
@@ -227,22 +174,18 @@ namespace PowerGuard
 
         public static bool TryReadSleepMarker(out DateTime sleepTime, out int batteryPct)
         {
-            sleepTime = DateTime.Now;
-            batteryPct = -1;
+            sleepTime = DateTime.Now; batteryPct = -1;
             try
             {
                 if (!File.Exists(AppConfig.AutoSleepMarkerPath)) return false;
-                string raw = File.ReadAllText(AppConfig.AutoSleepMarkerPath, Encoding.UTF8).Trim();
-                string[] parts = raw.Split('|');
+                string[] parts = File.ReadAllText(AppConfig.AutoSleepMarkerPath, Encoding.UTF8).Trim().Split('|');
                 if (parts.Length >= 1 && DateTime.TryParse(parts[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out sleepTime))
                 {
                     if (parts.Length >= 2) int.TryParse(parts[1], out batteryPct);
                     return true;
                 }
             }
-            catch
-            {
-            }
+            catch { }
             return false;
         }
 
@@ -258,9 +201,7 @@ namespace PowerGuard
             int mins = (int)(totalSeconds / 60);
             int secs = (int)(totalSeconds % 60);
             if (mins < 60) return string.Format("{0}m {1}s", mins, secs);
-            int hrs = mins / 60;
-            mins = mins % 60;
-            return string.Format("{0}h {1}m", hrs, mins);
+            return string.Format("{0}h {1}m", mins / 60, mins % 60);
         }
     }
 
@@ -271,31 +212,22 @@ namespace PowerGuard
         public static void Log(string tag, string message, bool enabled)
         {
             if (!enabled) return;
-
             lock (SyncLock)
             {
                 try
                 {
                     string path = AppConfig.LogPath;
-                    if (File.Exists(path))
+                    if (File.Exists(path) && new FileInfo(path).Length > 512 * 1024)
                     {
-                        FileInfo fi = new FileInfo(path);
-                        if (fi.Length > 512 * 1024)
-                        {
-                            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
-                            int skip = Math.Max(0, lines.Length - 250);
-                            string[] keep = new string[lines.Length - skip];
-                            Array.Copy(lines, skip, keep, 0, keep.Length);
-                            File.WriteAllLines(path, keep, Encoding.UTF8);
-                        }
+                        string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+                        int skip = Math.Max(0, lines.Length - 250);
+                        string[] keep = new string[lines.Length - skip];
+                        Array.Copy(lines, skip, keep, 0, keep.Length);
+                        File.WriteAllLines(path, keep, Encoding.UTF8);
                     }
-
-                    string line = string.Format("[{0:yyyy-MM-dd HH:mm:ss}] [{1}] {2}", DateTime.Now, tag, message);
-                    File.AppendAllText(path, line + Environment.NewLine, Encoding.UTF8);
+                    File.AppendAllText(path, string.Format("[{0:yyyy-MM-dd HH:mm:ss}] [{1}] {2}{3}", DateTime.Now, tag, message, Environment.NewLine), Encoding.UTF8);
                 }
-                catch
-                {
-                }
+                catch { }
             }
         }
 
@@ -305,50 +237,27 @@ namespace PowerGuard
             {
                 try
                 {
-                    string path = AppConfig.LogPath;
-                    if (!File.Exists(path)) return new string[0];
-                    string[] all = File.ReadAllLines(path, Encoding.UTF8);
+                    if (!File.Exists(AppConfig.LogPath)) return new string[0];
+                    string[] all = File.ReadAllLines(AppConfig.LogPath, Encoding.UTF8);
                     List<string> filtered = new List<string>();
                     for (int i = 0; i < all.Length; i++)
                     {
                         string l = all[i];
                         if (string.IsNullOrWhiteSpace(l)) continue;
-                        if (string.IsNullOrEmpty(tagFilter) || tagFilter == "All")
-                        {
+                        if (string.IsNullOrEmpty(tagFilter) || tagFilter == "All") filtered.Add(l);
+                        else if (tagFilter == "Outages" && (l.IndexOf("[Outage]", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("[WakeOnAC]", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("Modern Standby", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("Resumed", StringComparison.OrdinalIgnoreCase) >= 0))
                             filtered.Add(l);
-                        }
-                        else if (tagFilter == "Outages")
-                        {
-                            if (l.IndexOf("[Outage]", StringComparison.OrdinalIgnoreCase) >= 0
-                                || l.IndexOf("[WakeOnAC]", StringComparison.OrdinalIgnoreCase) >= 0
-                                || l.IndexOf("Entering Modern Standby", StringComparison.OrdinalIgnoreCase) >= 0
-                                || l.IndexOf("Resumed", StringComparison.OrdinalIgnoreCase) >= 0)
-                                filtered.Add(l);
-                        }
-                        else if (tagFilter == "Power")
-                        {
-                            if (l.IndexOf("[Power]", StringComparison.OrdinalIgnoreCase) >= 0
-                                || l.IndexOf("[Monitor]", StringComparison.OrdinalIgnoreCase) >= 0
-                                || l.IndexOf("[Windows]", StringComparison.OrdinalIgnoreCase) >= 0)
-                                filtered.Add(l);
-                        }
-                        else if (tagFilter == "Config")
-                        {
-                            if (l.IndexOf("[Config]", StringComparison.OrdinalIgnoreCase) >= 0
-                                || l.IndexOf("[Health]", StringComparison.OrdinalIgnoreCase) >= 0
-                                || l.IndexOf("[App]", StringComparison.OrdinalIgnoreCase) >= 0)
-                                filtered.Add(l);
-                        }
+                        else if (tagFilter == "Power" && (l.IndexOf("[Power]", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("[Monitor]", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("[Windows]", StringComparison.OrdinalIgnoreCase) >= 0))
+                            filtered.Add(l);
+                        else if (tagFilter == "Config" && (l.IndexOf("[Config]", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("[Health]", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("[Daemon]", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("[App]", StringComparison.OrdinalIgnoreCase) >= 0))
+                            filtered.Add(l);
                     }
                     int start = Math.Max(0, filtered.Count - maxLines);
                     string[] res = new string[filtered.Count - start];
                     filtered.CopyTo(start, res, 0, res.Length);
                     return res;
                 }
-                catch
-                {
-                    return new string[0];
-                }
+                catch { return new string[0]; }
             }
         }
 
@@ -358,6 +267,29 @@ namespace PowerGuard
             {
                 try { if (File.Exists(AppConfig.LogPath)) File.WriteAllText(AppConfig.LogPath, string.Empty, Encoding.UTF8); }
                 catch { }
+            }
+        }
+    }
+
+    public static class JsonHelper
+    {
+        public static string Serialize<T>(T obj)
+        {
+            DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(T));
+            using (MemoryStream ms = new MemoryStream())
+            {
+                ser.WriteObject(ms, obj);
+                return Encoding.UTF8.GetString(ms.ToArray());
+            }
+        }
+
+        public static T Deserialize<T>(string json) where T : class
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(T));
+            using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+            {
+                return ser.ReadObject(ms) as T;
             }
         }
     }

@@ -1,0 +1,751 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace PowerGuard.Daemon
+{
+    [DataContract]
+    public class DaemonStateDto
+    {
+        [DataMember] public BatteryTelemetry telemetry { get; set; }
+        [DataMember] public BatteryHardwareInfo hardware { get; set; }
+        [DataMember] public AppConfig config { get; set; }
+        [DataMember] public WindowsPowerSettings windowsSettings { get; set; }
+        [DataMember] public SystemHealthReport health { get; set; }
+        [DataMember] public string statusText { get; set; }
+        [DataMember] public string statusTone { get; set; } // green | cyan | amber | rose | neutral
+        [DataMember] public string activePowerRequestMode { get; set; }
+        [DataMember] public int graceCountdown { get; set; }
+        [DataMember] public int testSleepCountdown { get; set; }
+        [DataMember] public int snoozeRemainingMin { get; set; }
+        [DataMember] public int cooldownRemainingSec { get; set; }
+        [DataMember] public bool lidOpen { get; set; }
+        [DataMember] public bool energySaverOn { get; set; }
+        [DataMember] public double daemonRamMb { get; set; }
+        [DataMember] public List<double> batteryHistory { get; set; }
+        [DataMember] public List<SleepSessionRecord> sessions { get; set; }
+    }
+
+    [DataContract] public class PowerModeReq { [DataMember] public int mode { get; set; } }
+    [DataContract] public class WinPowerReq { [DataMember] public string sub { get; set; } [DataMember] public string setting { get; set; } [DataMember] public bool isAc { get; set; } [DataMember] public int value { get; set; } }
+    [DataContract] public class MinutesReq { [DataMember] public int minutes { get; set; } }
+    [DataContract] public class SecondsReq { [DataMember] public int seconds { get; set; } }
+    [DataContract] public class BoolReq { [DataMember] public bool value { get; set; } }
+    [DataContract] public class TaskReq { [DataMember] public string name { get; set; } [DataMember] public bool enabled { get; set; } }
+    [DataContract] public class ActionReq { [DataMember] public string action { get; set; } [DataMember] public int minutes { get; set; } }
+    [DataContract] public class SimpleResp { [DataMember] public bool ok { get; set; } [DataMember] public string message { get; set; } [DataMember] public bool actual { get; set; } }
+    [DataContract] public class LogsResp { [DataMember] public string[] lines { get; set; } }
+
+    /// <summary>
+    /// Ultra-lightweight headless tray daemon (~8-12 MB RAM, 0% idle CPU).
+    /// Receives kernel WM_POWERBROADCAST push events & serves local loopback JSON API to the WebView2 UI.
+    /// </summary>
+    public sealed class DaemonContext : ApplicationContext
+    {
+        private readonly object _stateLock = new object();
+        private readonly string _daemonExePath;
+        private readonly string _uiExePath;
+        private readonly string _apiToken;
+        private readonly string _apiUrl;
+
+        private HiddenBroadcastForm _msgForm;
+        private PowerNotificationRegistration _powerReg;
+        private NotifyIcon _trayIcon;
+        private ToolStripMenuItem _trayToggleAutoSleep;
+        private HttpListener _http;
+        private Thread _httpThread;
+        private System.Windows.Forms.Timer _countdownTimer;
+        private System.Windows.Forms.Timer _trimTimer;
+
+        private AppConfig _config;
+        private BatteryHardwareInfo _hwInfo;
+        private bool _keepAwakeActive;
+        private string _keepAwakeAppliedMode = string.Empty;
+        private bool _inModernStandbySleep;
+        private uint _sleepStartInputTick;
+        private int _graceCountdown = -1;
+        private int _testSleepCountdown = -1;
+        private DateTime _cooldownUntil = DateTime.MinValue;
+        private DateTime _snoozeUntil = DateTime.MinValue;
+        private bool _lidOpen = true;
+        private bool _energySaverOn;
+        private int _displayState = 1;
+        private string _statusText = "Monitoring";
+        private string _statusTone = "cyan";
+        private string _lastTrayKey = string.Empty;
+        private readonly List<double> _batteryHistory = new List<double>();
+        private DateTime _lastHistorySample = DateTime.MinValue;
+        private volatile bool _stopping;
+
+        public DaemonContext()
+        {
+            _daemonExePath = Process.GetCurrentProcess().MainModule.FileName;
+            _uiExePath = Path.Combine(AppConfig.BaseDir, "PowerGuard.exe");
+            _config = AppConfig.Load();
+            _hwInfo = PowerEngine.GetBatteryHardwareInfo();
+
+            _apiToken = GenerateToken();
+            int port = FindFreePort();
+            _apiUrl = string.Format("http://127.0.0.1:{0}/", port);
+
+            // Hidden Win32 message receiver for kernel WM_POWERBROADCAST
+            _msgForm = new HiddenBroadcastForm(OnPowerBroadcast);
+            IntPtr h = _msgForm.Handle;
+            _powerReg = new PowerNotificationRegistration(h);
+
+            // Timer ONLY runs during active countdowns (0 CPU wakeups otherwise!)
+            _countdownTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            _countdownTimer.Tick += delegate { OnCountdownTick(); };
+
+            SetupTray();
+            StartHttpServer();
+            WriteEndpointFile();
+
+            EvaluatePowerState(true);
+
+            AppLogger.Log("Daemon", string.Format("PowerGuard Daemon started (PID={0}, API={1}, ModernStandby={2}).",
+                Process.GetCurrentProcess().Id, _apiUrl, PowerEngine.IsModernStandby()), _config.EnableLogging);
+
+            // Trim memory once settled (~8-12 MB working set!)
+            _trimTimer = new System.Windows.Forms.Timer { Interval = 2500 };
+            _trimTimer.Tick += delegate
+            {
+                _trimTimer.Stop();
+                PowerEngine.TrimMemory();
+            };
+            _trimTimer.Start();
+        }
+
+        private static string GenerateToken()
+        {
+            byte[] buf = new byte[16];
+            using (RNGCryptoServiceProvider rng = new RNGCryptoServiceProvider()) rng.GetBytes(buf);
+            StringBuilder sb = new StringBuilder(32);
+            for (int i = 0; i < buf.Length; i++) sb.Append(buf[i].ToString("x2"));
+            return sb.ToString();
+        }
+
+        private static int FindFreePort()
+        {
+            TcpListener l = new TcpListener(IPAddress.Loopback, 0);
+            l.Start();
+            int port = ((IPEndPoint)l.LocalEndpoint).Port;
+            l.Stop();
+            return port;
+        }
+
+        private void WriteEndpointFile()
+        {
+            DaemonEndpointInfo ep = new DaemonEndpointInfo
+            {
+                url = _apiUrl.TrimEnd('/'),
+                token = _apiToken,
+                pid = Process.GetCurrentProcess().Id
+            };
+            File.WriteAllText(AppConfig.EndpointPath, JsonHelper.Serialize(ep), Encoding.UTF8);
+        }
+
+        private void SetupTray()
+        {
+            _trayIcon = new NotifyIcon { Text = "PowerGuard", Visible = true };
+            _trayIcon.Icon = CreateTrayIcon("--", Color.FromArgb(52, 211, 153));
+            _trayIcon.DoubleClick += delegate { LaunchUiWindow(); };
+            _trayIcon.BalloonTipClicked += delegate { LaunchUiWindow(); };
+
+            ContextMenuStrip menu = new ContextMenuStrip();
+            ToolStripMenuItem openItem = new ToolStripMenuItem("Open PowerGuard");
+            openItem.Font = new Font(openItem.Font, FontStyle.Bold);
+            openItem.Click += delegate { LaunchUiWindow(); };
+
+            _trayToggleAutoSleep = new ToolStripMenuItem(_config.AutoSleepEnabled ? "Pause Auto-Sleep" : "Resume Auto-Sleep");
+            _trayToggleAutoSleep.Click += delegate
+            {
+                lock (_stateLock)
+                {
+                    _config.AutoSleepEnabled = !_config.AutoSleepEnabled;
+                    _graceCountdown = -1;
+                    _snoozeUntil = DateTime.MinValue;
+                    _config.Save();
+                }
+                EvaluatePowerState(false);
+            };
+
+            ToolStripMenuItem snz = new ToolStripMenuItem("Snooze Auto-Sleep");
+            ToolStripMenuItem s30 = new ToolStripMenuItem("30 minutes"); s30.Click += delegate { SetSnooze(30); };
+            ToolStripMenuItem s60 = new ToolStripMenuItem("1 hour"); s60.Click += delegate { SetSnooze(60); };
+            ToolStripMenuItem s120 = new ToolStripMenuItem("2 hours"); s120.Click += delegate { SetSnooze(120); };
+            ToolStripMenuItem sClr = new ToolStripMenuItem("Resume Now"); sClr.Click += delegate { SetSnooze(0); };
+            snz.DropDownItems.Add(s30); snz.DropDownItems.Add(s60); snz.DropDownItems.Add(s120);
+            snz.DropDownItems.Add(new ToolStripSeparator()); snz.DropDownItems.Add(sClr);
+
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("Exit PowerGuard");
+            exitItem.Click += delegate { ShutdownDaemon(); };
+
+            menu.Items.Add(openItem); menu.Items.Add(_trayToggleAutoSleep); menu.Items.Add(snz);
+            menu.Items.Add(new ToolStripSeparator()); menu.Items.Add(exitItem);
+            _trayIcon.ContextMenuStrip = menu;
+        }
+
+        private Icon CreateTrayIcon(string label, Color accent)
+        {
+            using (Bitmap bmp = new Bitmap(32, 32))
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Transparent);
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(14, 15, 20)))
+                using (Pen border = new Pen(accent, 2.5f))
+                {
+                    g.FillEllipse(bg, 1.5f, 1.5f, 29f, 29f);
+                    g.DrawEllipse(border, 1.5f, 1.5f, 29f, 29f);
+                }
+                float fsz = (label.Length >= 3) ? 8.5f : 11f;
+                using (Font f = new Font("Segoe UI", fsz, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (SolidBrush tb = new SolidBrush(Color.FromArgb(248, 250, 252)))
+                using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    g.DrawString(label, f, tb, new RectangleF(0, 1, 32, 31), sf);
+                }
+                IntPtr hIco = bmp.GetHicon();
+                try { return (Icon)Icon.FromHandle(hIco).Clone(); }
+                finally { PowerEngine.DestroyIcon(hIco); }
+            }
+        }
+
+        private void LaunchUiWindow()
+        {
+            try
+            {
+                if (File.Exists(_uiExePath))
+                {
+                    Process.Start(new ProcessStartInfo { FileName = _uiExePath, UseShellExecute = true });
+                }
+            }
+            catch { }
+        }
+
+        private void OnPowerBroadcast(int wParam, IntPtr lParam)
+        {
+            if (wParam == PowerEngine.PBT_APMRESUMESUSPEND || wParam == PowerEngine.PBT_APMRESUMEAUTOMATIC)
+            {
+                OnSystemResumed("KernelResume");
+            }
+            else if (wParam == PowerEngine.PBT_POWERSETTINGCHANGE && lParam != IntPtr.Zero)
+            {
+                try
+                {
+                    PowerEngine.POWERBROADCAST_SETTING_HEADER hdr =
+                        (PowerEngine.POWERBROADCAST_SETTING_HEADER)Marshal.PtrToStructure(lParam, typeof(PowerEngine.POWERBROADCAST_SETTING_HEADER));
+
+                    if (hdr.PowerSetting == PowerEngine.GUID_ACDC_POWER_SOURCE || hdr.PowerSetting == PowerEngine.GUID_BATTERY_PERCENTAGE_REMAINING)
+                    {
+                        EvaluatePowerState(true);
+                    }
+                    else if (hdr.PowerSetting == PowerEngine.GUID_CONSOLE_DISPLAY_STATE)
+                    {
+                        int prev = _displayState;
+                        _displayState = hdr.Data;
+                        if (prev == 0 && _displayState == 1 && _inModernStandbySleep) OnSystemResumed("DisplayWake");
+                    }
+                    else if (hdr.PowerSetting == PowerEngine.GUID_LIDSWITCH_STATE_CHANGE) _lidOpen = (hdr.Data != 0);
+                    else if (hdr.PowerSetting == PowerEngine.GUID_POWER_SAVING_STATUS) _energySaverOn = (hdr.Data != 0);
+                }
+                catch { }
+            }
+        }
+
+        private void OnSystemResumed(string source)
+        {
+            BatteryTelemetry after = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+            bool wasAutoSlept = _inModernStandbySleep;
+            _inModernStandbySleep = false;
+            _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
+
+            DateTime st; int sp;
+            if (wasAutoSlept && !after.IsOnAC && SleepSessionStore.TryReadSleepMarker(out st, out sp))
+            {
+                SleepSessionStore.RecordCompletedSession(st, sp >= 0 ? sp : after.Percent, DateTime.Now, after.Percent, false);
+                SleepSessionStore.ClearSleepMarker();
+            }
+
+            AppLogger.Log("Monitor", string.Format("Resumed ({0}) — IsOnAC={1}, Battery={2}%.", source, after.IsOnAC, after.Percent), _config.EnableLogging);
+            EvaluatePowerState(true);
+            SyncCountdownTimer();
+        }
+
+        private void SyncCountdownTimer()
+        {
+            if (_msgForm.InvokeRequired) { _msgForm.BeginInvoke(new Action(SyncCountdownTimer)); return; }
+            bool need = (_graceCountdown >= 0) || (_testSleepCountdown > 0) || (DateTime.Now < _cooldownUntil) || (DateTime.Now < _snoozeUntil) || _inModernStandbySleep;
+            if (need && !_countdownTimer.Enabled) _countdownTimer.Start();
+            else if (!need && _countdownTimer.Enabled) _countdownTimer.Stop();
+        }
+
+        private void OnCountdownTick()
+        {
+            if (_testSleepCountdown > 0)
+            {
+                _testSleepCountdown--;
+                if (_testSleepCountdown > 0) return;
+                _testSleepCountdown = -1;
+                BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                AppLogger.Log("Health", "Running user-initiated Modern Standby test...", _config.EnableLogging);
+                _keepAwakeActive = false;
+                _inModernStandbySleep = PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent);
+                _sleepStartInputTick = PowerEngine.GetLastInputTick();
+                SyncCountdownTimer();
+                return;
+            }
+            EvaluatePowerState(false);
+            SyncCountdownTimer();
+        }
+
+        private void SetSnooze(int mins)
+        {
+            lock (_stateLock)
+            {
+                if (mins <= 0) { _snoozeUntil = DateTime.MinValue; AppLogger.Log("Monitor", "Snooze cleared.", _config.EnableLogging); }
+                else { _snoozeUntil = DateTime.Now.AddMinutes(mins); _graceCountdown = -1; AppLogger.Log("Monitor", "Auto-Sleep snoozed for " + mins + "m.", _config.EnableLogging); }
+            }
+            EvaluatePowerState(false);
+            SyncCountdownTimer();
+        }
+
+        private void EvaluatePowerState(bool fromKernelEvent)
+        {
+            if (_msgForm.InvokeRequired) { _msgForm.BeginInvoke(new Action(delegate { EvaluatePowerState(fromKernelEvent); })); return; }
+
+            BatteryTelemetry snap = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+            lock (_stateLock)
+            {
+                if (snap.HasBattery && ((DateTime.Now - _lastHistorySample).TotalSeconds >= 15 || _batteryHistory.Count == 0))
+                {
+                    _lastHistorySample = DateTime.Now;
+                    _batteryHistory.Add(snap.ExactPercent);
+                    while (_batteryHistory.Count > 60) _batteryHistory.RemoveAt(0);
+                }
+
+                // 1. Named Kernel PowerRequest
+                bool shouldKeep = _config.KeepAwakeOnAC && snap.IsOnAC;
+                string mode = _config.KeepAwakeMode;
+                if (shouldKeep != _keepAwakeActive || (shouldKeep && _keepAwakeAppliedMode != mode))
+                {
+                    PowerEngine.SetKeepAwake(shouldKeep, mode);
+                    _keepAwakeActive = shouldKeep;
+                    _keepAwakeAppliedMode = shouldKeep ? mode : string.Empty;
+                    AppLogger.Log("Power", shouldKeep ? ("AC connected — holding kernel PowerRequest (" + mode + ").") : "Kernel PowerRequest released.", _config.EnableLogging);
+                }
+
+                // 2. Tray Icon update
+                int pct = snap.HasBattery ? snap.Percent : 100;
+                bool isSnoozed = (DateTime.Now < _snoozeUntil);
+                Color trayCol = snap.IsOnAC ? Color.FromArgb(52, 211, 153)
+                    : (isSnoozed ? Color.FromArgb(228, 228, 231)
+                    : (snap.HasBattery && pct <= _config.BatteryThresholdPercent ? Color.FromArgb(251, 113, 133) : Color.FromArgb(251, 191, 36)));
+                string trayTag = snap.IsOnAC ? "AC" : (isSnoozed ? "SNZ" : (pct <= _config.BatteryThresholdPercent ? "LOW" : "DC"));
+
+                if (_trayIcon != null)
+                {
+                    string key = trayTag + "_" + pct;
+                    if (_lastTrayKey != key)
+                    {
+                        _lastTrayKey = key;
+                        Icon old = _trayIcon.Icon;
+                        _trayIcon.Icon = CreateTrayIcon(pct.ToString(), trayCol);
+                        if (old != null) old.Dispose();
+                    }
+                    string tip = string.Format("PowerGuard: {0}% ({1})", pct, snap.StatusLabel);
+                    _trayIcon.Text = (tip.Length > 63) ? tip.Substring(0, 63) : tip;
+                    if (_trayToggleAutoSleep != null) _trayToggleAutoSleep.Text = _config.AutoSleepEnabled ? "Pause Auto-Sleep" : "Resume Auto-Sleep";
+                }
+
+                // 3. State Machine
+                if (!_config.AutoSleepEnabled)
+                {
+                    _graceCountdown = -1;
+                    _statusText = shouldKeep ? "Keeping Awake · Paused" : "Auto-Sleep Paused";
+                    _statusTone = "neutral";
+                    return;
+                }
+                if (isSnoozed)
+                {
+                    _graceCountdown = -1;
+                    int rem = Math.Max(1, (int)Math.Ceiling((_snoozeUntil - DateTime.Now).TotalMinutes));
+                    _statusText = "Snoozed (" + rem + "m)";
+                    _statusTone = "cyan";
+                    return;
+                }
+                if (snap.IsOnAC)
+                {
+                    _inModernStandbySleep = false;
+                    if (_graceCountdown >= 0) { _graceCountdown = -1; AppLogger.Log("Monitor", "AC reconnected during grace — sleep cancelled.", _config.EnableLogging); }
+                    _statusText = shouldKeep ? (_config.KeepAwakeMode == "Execution" ? "Background Active" : "Keeping Awake") : "Monitoring";
+                    _statusTone = shouldKeep ? "green" : "cyan";
+                    SyncCountdownTimer();
+                    return;
+                }
+                if (_inModernStandbySleep)
+                {
+                    if (PowerEngine.GetLastInputTick() != _sleepStartInputTick) OnSystemResumed("UserInput");
+                    else { _statusText = "Modern Standby"; _statusTone = "cyan"; return; }
+                }
+                if (DateTime.Now < _cooldownUntil)
+                {
+                    int rem = (int)Math.Ceiling((_cooldownUntil - DateTime.Now).TotalSeconds);
+                    _statusText = "Cooldown " + rem + "s";
+                    _statusTone = "amber";
+                    return;
+                }
+
+                if (snap.HasBattery && snap.IsUnplugged && pct <= _config.BatteryThresholdPercent)
+                {
+                    if (_graceCountdown < 0)
+                    {
+                        _graceCountdown = Math.Max(0, _config.GracePeriodSeconds);
+                        AppLogger.Log("Monitor", string.Format("Unplugged at {0}% (<= {1}%). Starting {2}s grace countdown...", pct, _config.BatteryThresholdPercent, _graceCountdown), _config.EnableLogging);
+                        if (_config.NotifyBeforeSleep && _trayIcon != null && _graceCountdown >= 3)
+                        {
+                            _trayIcon.ShowBalloonTip(4000, "PowerGuard — Low Battery", string.Format("Battery at {0}%. Sleeping in {1}s — click to cancel.", pct, _graceCountdown), ToolTipIcon.Warning);
+                        }
+                        SyncCountdownTimer();
+                    }
+                    if (_graceCountdown > 0)
+                    {
+                        _statusText = "Sleeping in " + _graceCountdown + "s";
+                        _statusTone = "rose";
+                        if (!fromKernelEvent) _graceCountdown--;
+                        SyncCountdownTimer();
+                        return;
+                    }
+
+                    _graceCountdown = -1;
+                    AppLogger.Log("Monitor", string.Format("Entering {0} (Unplugged, Battery={1}%).", PowerEngine.IsModernStandby() ? "Modern Standby (S0)" : "Sleep (S3)", pct), _config.EnableLogging);
+                    _keepAwakeActive = false;
+                    bool isModern = PowerEngine.TriggerSleep(_msgForm.Handle, pct);
+                    if (isModern)
+                    {
+                        _inModernStandbySleep = true;
+                        _sleepStartInputTick = PowerEngine.GetLastInputTick();
+                        _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
+                        SyncCountdownTimer();
+                    }
+                    else OnSystemResumed("S3Resume");
+                }
+                else
+                {
+                    _graceCountdown = -1;
+                    _statusText = "Sleep <= " + _config.BatteryThresholdPercent + "%";
+                    _statusTone = "amber";
+                    SyncCountdownTimer();
+                }
+            }
+        }
+
+        // ==================== LOCAL LOOPBACK HTTP API ====================
+        private void StartHttpServer()
+        {
+            _http = new HttpListener();
+            _http.Prefixes.Add(_apiUrl);
+            _http.Start();
+            _httpThread = new Thread(HttpLoop) { IsBackground = true };
+            _httpThread.Start();
+        }
+
+        private void HttpLoop()
+        {
+            while (!_stopping && _http != null && _http.IsListening)
+            {
+                try
+                {
+                    HttpListenerContext ctx = _http.GetContext();
+                    ThreadPool.QueueUserWorkItem(delegate { HandleRequest(ctx); });
+                }
+                catch { break; }
+            }
+        }
+
+        private void HandleRequest(HttpListenerContext ctx)
+        {
+            HttpListenerRequest req = ctx.Request;
+            HttpListenerResponse res = ctx.Response;
+            try
+            {
+                res.AddHeader("Access-Control-Allow-Origin", "*");
+                res.AddHeader("Access-Control-Allow-Headers", "Content-Type, X-PG-Token");
+                res.AddHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+
+                if (req.HttpMethod == "OPTIONS") { res.StatusCode = 204; res.Close(); return; }
+
+                string token = req.Headers["X-PG-Token"];
+                if (token != _apiToken)
+                {
+                    WriteJson(res, 401, JsonHelper.Serialize(new SimpleResp { ok = false, message = "Unauthorized" }));
+                    return;
+                }
+
+                string path = (req.Url.AbsolutePath ?? "/").ToLowerInvariant();
+                string body = string.Empty;
+                if (req.HasEntityBody)
+                {
+                    using (StreamReader sr = new StreamReader(req.InputStream, Encoding.UTF8)) body = sr.ReadToEnd();
+                }
+
+                if (path == "/api/state" && req.HttpMethod == "GET")
+                {
+                    DaemonStateDto dto = BuildStateSnapshot();
+                    WriteJson(res, 200, JsonHelper.Serialize(dto));
+                }
+                else if (path == "/api/logs" && req.HttpMethod == "GET")
+                {
+                    string filter = req.QueryString["filter"] ?? "All";
+                    WriteJson(res, 200, JsonHelper.Serialize(new LogsResp { lines = AppLogger.ReadRecentLines(80, filter) }));
+                }
+                else if (path == "/api/config" && req.HttpMethod == "POST")
+                {
+                    AppConfig incoming = JsonHelper.Deserialize<AppConfig>(body);
+                    if (incoming != null)
+                    {
+                        lock (_stateLock)
+                        {
+                            _config = incoming;
+                            _config.Save();
+                        }
+                        EvaluatePowerState(false);
+                        WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = true, message = "Saved" }));
+                    }
+                    else WriteJson(res, 400, JsonHelper.Serialize(new SimpleResp { ok = false, message = "Invalid config" }));
+                }
+                else if (path == "/api/power-mode" && req.HttpMethod == "POST")
+                {
+                    PowerModeReq pm = JsonHelper.Deserialize<PowerModeReq>(body);
+                    bool ok = pm != null && PowerEngine.SetWindowsPowerMode(pm.mode);
+                    AppLogger.Log("Power", "Windows Power Mode -> " + (pm != null ? pm.mode.ToString() : "?"), _config.EnableLogging);
+                    WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Power mode updated" : "Failed" }));
+                }
+                else if (path == "/api/win-power" && req.HttpMethod == "POST")
+                {
+                    WinPowerReq wp = JsonHelper.Deserialize<WinPowerReq>(body);
+                    bool ok = wp != null && PowerEngine.SetPowerValue(wp.sub, wp.setting, wp.isAc, wp.value);
+                    if (wp != null) AppLogger.Log("Windows", string.Format("{0}.{1} ({2}) -> {3}", wp.sub, wp.setting, wp.isAc ? "AC" : "DC", wp.value), _config.EnableLogging);
+                    WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Updated" : "Failed" }));
+                }
+                else if (path == "/api/hibernate-dc" && req.HttpMethod == "POST")
+                {
+                    MinutesReq mr = JsonHelper.Deserialize<MinutesReq>(body);
+                    bool ok = mr != null && PowerEngine.SetBatteryHibernateMinutes(mr.minutes);
+                    AppLogger.Log("Windows", "Battery Hibernate -> " + (mr != null && mr.minutes == 0 ? "Never" : (mr != null ? mr.minutes + "m" : "?")), _config.EnableLogging);
+                    WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Updated" : "Failed" }));
+                }
+                else if (path == "/api/unattended-ac" && req.HttpMethod == "POST")
+                {
+                    SecondsReq sr = JsonHelper.Deserialize<SecondsReq>(body);
+                    bool ok = sr != null && PowerEngine.SetAcUnattendedSleepSeconds(sr.seconds);
+                    AppLogger.Log("Windows", "AC Unattended Sleep -> " + (sr != null ? sr.seconds + "s" : "?"), _config.EnableLogging);
+                    WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Updated" : "Failed" }));
+                }
+                else if (path == "/api/wake-password" && req.HttpMethod == "POST")
+                {
+                    BoolReq br = JsonHelper.Deserialize<BoolReq>(body);
+                    string err = null;
+                    bool ok = br != null && PowerEngine.SetRequirePasswordOnWake(br.value, out err);
+                    bool actual = PowerEngine.GetRequirePasswordOnWake();
+                    if (ok) AppLogger.Log("Windows", "Require password on wakeup -> " + (actual ? "YES" : "NO"), _config.EnableLogging);
+                    WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, actual = actual, message = ok ? ("Password on wake: " + (actual ? "ON" : "OFF")) : (err ?? "Cancelled") }));
+                }
+                else if (path == "/api/task" && req.HttpMethod == "POST")
+                {
+                    TaskReq tr = JsonHelper.Deserialize<TaskReq>(body);
+                    bool ok = false;
+                    if (tr != null && tr.name == "wake")
+                    {
+                        ok = PowerEngine.SetWakeOnACTask(tr.enabled, _daemonExePath);
+                        lock (_stateLock) { _config.AutoWakeEnabled = tr.enabled; _config.Save(); }
+                    }
+                    else if (tr != null && tr.name == "startup")
+                    {
+                        ok = PowerEngine.SetStartupTask(tr.enabled, _daemonExePath);
+                    }
+                    AppLogger.Log("Config", string.Format("Task '{0}' -> {1} (ok={2})", tr != null ? tr.name : "?", tr != null && tr.enabled, ok), _config.EnableLogging);
+                    WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Updated" : "Task update failed" }));
+                }
+                else if (path == "/api/action" && req.HttpMethod == "POST")
+                {
+                    ActionReq ar = JsonHelper.Deserialize<ActionReq>(body);
+                    SimpleResp sr = HandleAction(ar);
+                    WriteJson(res, 200, JsonHelper.Serialize(sr));
+                }
+                else
+                {
+                    WriteJson(res, 404, JsonHelper.Serialize(new SimpleResp { ok = false, message = "Not found" }));
+                }
+            }
+            catch (Exception ex)
+            {
+                try { WriteJson(res, 500, JsonHelper.Serialize(new SimpleResp { ok = false, message = ex.Message })); } catch { }
+            }
+        }
+
+        private SimpleResp HandleAction(ActionReq ar)
+        {
+            if (ar == null || string.IsNullOrEmpty(ar.action)) return new SimpleResp { ok = false, message = "Missing action" };
+            string a = ar.action.ToLowerInvariant();
+
+            if (a == "sleep")
+            {
+                BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                AppLogger.Log("Power", "Manual Modern Standby triggered from UI.", _config.EnableLogging);
+                _keepAwakeActive = false;
+                _inModernStandbySleep = PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent);
+                _sleepStartInputTick = PowerEngine.GetLastInputTick();
+                SyncCountdownTimer();
+                return new SimpleResp { ok = true, message = "Entering Modern Standby" };
+            }
+            if (a == "test-sleep")
+            {
+                if (_testSleepCountdown > 0) { _testSleepCountdown = -1; SyncCountdownTimer(); return new SimpleResp { ok = true, message = "Test cancelled" }; }
+                _testSleepCountdown = 3;
+                SyncCountdownTimer();
+                return new SimpleResp { ok = true, message = "Sleeping in 3s..." };
+            }
+            if (a == "cancel-sleep")
+            {
+                _graceCountdown = -1;
+                _testSleepCountdown = -1;
+                _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(30, _config.PostWakeCooldownSeconds));
+                AppLogger.Log("Monitor", "Sleep cancelled by user.", _config.EnableLogging);
+                EvaluatePowerState(false);
+                SyncCountdownTimer();
+                return new SimpleResp { ok = true, message = "Sleep cancelled" };
+            }
+            if (a == "lock") { PowerEngine.LockWorkStation(); return new SimpleResp { ok = true, message = "Locked" }; }
+            if (a == "screen-off") { PowerEngine.TurnScreenOff(_msgForm.Handle); return new SimpleResp { ok = true, message = "Display off" }; }
+            if (a == "snooze") { SetSnooze(ar.minutes); return new SimpleResp { ok = true, message = ar.minutes > 0 ? ("Snoozed " + ar.minutes + "m") : "Snooze cleared" }; }
+            if (a == "optimize-all")
+            {
+                bool ok = PowerEngine.OptimizeAllForWakeOnAC(_daemonExePath);
+                AppLogger.Log("Health", "OptimizeAll executed (ok=" + ok + ").", _config.EnableLogging);
+                return new SimpleResp { ok = ok, message = ok ? "All settings optimized" : "Partial optimization" };
+            }
+            if (a == "battery-report")
+            {
+                string path = PowerEngine.GenerateBatteryReport();
+                if (!string.IsNullOrEmpty(path))
+                {
+                    try { Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true }); } catch { }
+                    return new SimpleResp { ok = true, message = "Opened Battery Report" };
+                }
+                return new SimpleResp { ok = false, message = "Report generation failed" };
+            }
+            if (a == "open-folder")
+            {
+                try { Process.Start("explorer.exe", AppConfig.BaseDir); } catch { }
+                return new SimpleResp { ok = true, message = "Opened folder" };
+            }
+            if (a == "clear-log") { AppLogger.Clear(); return new SimpleResp { ok = true, message = "Log cleared" }; }
+            if (a == "exit-daemon")
+            {
+                ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(150); ShutdownDaemon(); });
+                return new SimpleResp { ok = true, message = "Exiting" };
+            }
+            return new SimpleResp { ok = false, message = "Unknown action" };
+        }
+
+        private DaemonStateDto BuildStateSnapshot()
+        {
+            BatteryTelemetry tel = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+            BatteryHardwareInfo hw = PowerEngine.GetBatteryHardwareInfo();
+            if (hw.Available) _hwInfo = hw;
+
+            lock (_stateLock)
+            {
+                if (tel.HasBattery && ((DateTime.Now - _lastHistorySample).TotalSeconds >= 15 || _batteryHistory.Count == 0))
+                {
+                    _lastHistorySample = DateTime.Now;
+                    _batteryHistory.Add(tel.ExactPercent);
+                    while (_batteryHistory.Count > 60) _batteryHistory.RemoveAt(0);
+                }
+
+                return new DaemonStateDto
+                {
+                    telemetry = tel,
+                    hardware = _hwInfo,
+                    config = _config,
+                    windowsSettings = PowerEngine.GetAllWindowsPowerSettings(),
+                    health = PowerEngine.GetHealthReport(),
+                    statusText = _statusText,
+                    statusTone = _statusTone,
+                    activePowerRequestMode = PowerEngine.ActivePowerRequestMode,
+                    graceCountdown = _graceCountdown,
+                    testSleepCountdown = _testSleepCountdown,
+                    snoozeRemainingMin = (DateTime.Now < _snoozeUntil) ? Math.Max(1, (int)Math.Ceiling((_snoozeUntil - DateTime.Now).TotalMinutes)) : 0,
+                    cooldownRemainingSec = (DateTime.Now < _cooldownUntil) ? Math.Max(0, (int)Math.Ceiling((_cooldownUntil - DateTime.Now).TotalSeconds)) : 0,
+                    lidOpen = _lidOpen,
+                    energySaverOn = _energySaverOn,
+                    daemonRamMb = Math.Round(Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0), 1),
+                    batteryHistory = new List<double>(_batteryHistory),
+                    sessions = SleepSessionStore.Load().Sessions
+                };
+            }
+        }
+
+        private static void WriteJson(HttpListenerResponse res, int status, string json)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(json);
+            res.StatusCode = status;
+            res.ContentType = "application/json; charset=utf-8";
+            res.ContentLength64 = bytes.Length;
+            res.OutputStream.Write(bytes, 0, bytes.Length);
+            res.Close();
+        }
+
+        public void ShutdownDaemon()
+        {
+            if (_msgForm != null && _msgForm.InvokeRequired) { _msgForm.BeginInvoke(new Action(ShutdownDaemon)); return; }
+            _stopping = true;
+            try { if (_http != null) { _http.Stop(); _http.Close(); } } catch { }
+            try { if (File.Exists(AppConfig.EndpointPath)) File.Delete(AppConfig.EndpointPath); } catch { }
+            try { _countdownTimer.Stop(); } catch { }
+            try { _trimTimer.Stop(); } catch { }
+            if (_powerReg != null) { _powerReg.Dispose(); _powerReg = null; }
+            PowerEngine.DisposePowerRequest();
+            if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; }
+            if (_msgForm != null) { _msgForm.Dispose(); _msgForm = null; }
+            AppLogger.Log("Daemon", "PowerGuard Daemon stopped.", _config.EnableLogging);
+            ExitThread();
+        }
+
+        private sealed class HiddenBroadcastForm : Form
+        {
+            private readonly Action<int, IntPtr> _onBroadcast;
+            public HiddenBroadcastForm(Action<int, IntPtr> onBroadcast)
+            {
+                _onBroadcast = onBroadcast;
+                ShowInTaskbar = false;
+                FormBorderStyle = FormBorderStyle.None;
+                Size = new Size(0, 0);
+                Opacity = 0;
+            }
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == PowerEngine.WM_POWERBROADCAST && _onBroadcast != null)
+                {
+                    _onBroadcast(m.WParam.ToInt32(), m.LParam);
+                }
+                base.WndProc(ref m);
+            }
+        }
+    }
+}
