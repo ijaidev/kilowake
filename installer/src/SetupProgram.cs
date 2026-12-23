@@ -648,33 +648,49 @@ namespace PowerGuard.Setup
 
         private static void DrawShield(Graphics g, int x, int y, int size)
         {
-            float s = size / 64f;
-            PointF[] pts = new PointF[]
+            float s = size / 36f;
+            using (GraphicsPath shield = new GraphicsPath())
             {
-                new PointF(x + 32f * s, y + 5f * s),
-                new PointF(x + 55f * s, y + 14f * s),
-                new PointF(x + 55f * s, y + 31f * s),
-                new PointF(x + 49f * s, y + 46f * s),
-                new PointF(x + 32f * s, y + 59f * s),
-                new PointF(x + 15f * s, y + 46f * s),
-                new PointF(x + 9f * s, y + 31f * s),
-                new PointF(x + 9f * s, y + 14f * s)
+                shield.AddLine(x + 18f * s, y + 2.5f * s, x + 31f * s, y + 8.6f * s);
+                shield.AddLine(x + 31f * s, y + 8.6f * s, x + 31f * s, y + 18.8f * s);
+                shield.AddBezier(
+                    x + 31f * s, y + 18.8f * s,
+                    x + 31f * s, y + 26.2f * s,
+                    x + 25.4f * s, y + 31.4f * s,
+                    x + 18f * s, y + 33.8f * s);
+                shield.AddBezier(
+                    x + 18f * s, y + 33.8f * s,
+                    x + 10.6f * s, y + 31.4f * s,
+                    x + 5f * s, y + 26.2f * s,
+                    x + 5f * s, y + 18.8f * s);
+                shield.AddLine(x + 5f * s, y + 18.8f * s, x + 5f * s, y + 8.6f * s);
+                shield.CloseFigure();
+
+                RectangleF rect = new RectangleF(x, y, Math.Max(1f, size), Math.Max(1f, size));
+                using (LinearGradientBrush fill = new LinearGradientBrush(
+                    rect,
+                    Color.FromArgb(255, 34, 38, 48),
+                    Color.FromArgb(255, 11, 13, 19),
+                    LinearGradientMode.Vertical))
+                using (Pen rim = new Pen(Color.FromArgb(225, 228, 228, 236), Math.Max(1.3f, 1.65f * s)))
+                {
+                    rim.LineJoin = LineJoin.Round;
+                    g.FillPath(fill, shield);
+                    g.DrawPath(rim, shield);
+                }
+            }
+
+            PointF[] bolt = new PointF[]
+            {
+                new PointF(x + 19.8f * s, y + 8.8f * s),
+                new PointF(x + 12.2f * s, y + 19.0f * s),
+                new PointF(x + 17.6f * s, y + 19.0f * s),
+                new PointF(x + 16.2f * s, y + 27.2f * s),
+                new PointF(x + 23.8f * s, y + 17.0f * s),
+                new PointF(x + 18.4f * s, y + 17.0f * s)
             };
-            using (SolidBrush fill = new SolidBrush(Color.FromArgb(26, 30, 40)))
-            using (Pen rim = new Pen(Color.FromArgb(215, 228, 228, 236), Math.Max(1.4f, 2f * s)))
             using (SolidBrush boltB = new SolidBrush(Color.FromArgb(250, 250, 252)))
             {
-                g.FillPolygon(fill, pts);
-                g.DrawPolygon(rim, pts);
-                PointF[] bolt = new PointF[]
-                {
-                    new PointF(x + 35.5f * s, y + 15.5f * s),
-                    new PointF(x + 21.5f * s, y + 34.5f * s),
-                    new PointF(x + 31.0f * s, y + 34.5f * s),
-                    new PointF(x + 28.5f * s, y + 48.5f * s),
-                    new PointF(x + 42.5f * s, y + 29.5f * s),
-                    new PointF(x + 33.0f * s, y + 29.5f * s)
-                };
                 g.FillPolygon(boltB, bolt);
             }
         }

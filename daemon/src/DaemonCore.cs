@@ -63,6 +63,7 @@ namespace PowerGuard.Daemon
         private HiddenBroadcastForm _msgForm;
         private PowerNotificationRegistration _powerReg;
         private NotifyIcon _trayIcon;
+        private GlassTrayMenu _trayMenu;
         private ToolStripMenuItem _trayToggleAutoSleep;
         private HttpListener _http;
         private Thread _httpThread;
@@ -92,7 +93,7 @@ namespace PowerGuard.Daemon
         private int _displayState = 1;
         private string _statusText = "Monitoring";
         private string _statusTone = "cyan";
-        private string _lastTrayKey = string.Empty;
+        private int _lastBatteryPct = 100;
         private readonly List<double> _batteryHistory = new List<double>();
         private DateTime _lastHistorySample = DateTime.MinValue;
         private volatile bool _stopping;
@@ -185,68 +186,70 @@ namespace PowerGuard.Daemon
         private void SetupTray()
         {
             _trayIcon = new NotifyIcon { Text = "PowerGuard", Visible = true };
-            _trayIcon.Icon = CreateTrayIcon("--", Color.FromArgb(52, 211, 153));
+            _trayIcon.Icon = BrandIconRenderer.CreateBrandTrayIcon();
             _trayIcon.DoubleClick += delegate { LaunchUiWindow(); };
             _trayIcon.BalloonTipClicked += delegate { LaunchUiWindow(); };
 
-            ContextMenuStrip menu = new ContextMenuStrip();
-            ToolStripMenuItem openItem = new ToolStripMenuItem("Open PowerGuard");
-            openItem.Font = new Font(openItem.Font, FontStyle.Bold);
-            openItem.Click += delegate { LaunchUiWindow(); };
+            _trayMenu = new GlassTrayMenu();
+            _trayMenu.Opening += delegate { RefreshTrayMenuHeader(); };
 
-            _trayToggleAutoSleep = new ToolStripMenuItem(_config.AutoSleepEnabled ? "Pause Auto-Sleep" : "Resume Auto-Sleep");
-            _trayToggleAutoSleep.Click += delegate
-            {
-                lock (_stateLock)
+            _trayMenu.AddGlassItem("Open PowerGuard", "open", delegate { LaunchUiWindow(); }, true, false);
+
+            _trayToggleAutoSleep = _trayMenu.AddGlassItem(
+                _config.AutoSleepEnabled ? "Pause Auto-Sleep" : "Resume Auto-Sleep",
+                _config.AutoSleepEnabled ? "pause" : "play",
+                delegate
                 {
-                    _config.AutoSleepEnabled = !_config.AutoSleepEnabled;
-                    _graceCountdown = -1;
-                    _snoozeUntil = DateTime.MinValue;
-                    _config.Save();
-                }
-                EvaluatePowerState(false);
-            };
+                    lock (_stateLock)
+                    {
+                        _config.AutoSleepEnabled = !_config.AutoSleepEnabled;
+                        _graceCountdown = -1;
+                        _snoozeUntil = DateTime.MinValue;
+                        _config.Save();
+                    }
+                    EvaluatePowerState(false);
+                });
 
-            ToolStripMenuItem snz = new ToolStripMenuItem("Snooze Auto-Sleep");
-            ToolStripMenuItem s30 = new ToolStripMenuItem("30 minutes"); s30.Click += delegate { SetSnooze(30); };
-            ToolStripMenuItem s60 = new ToolStripMenuItem("1 hour"); s60.Click += delegate { SetSnooze(60); };
-            ToolStripMenuItem s120 = new ToolStripMenuItem("2 hours"); s120.Click += delegate { SetSnooze(120); };
-            ToolStripMenuItem sClr = new ToolStripMenuItem("Resume Now"); sClr.Click += delegate { SetSnooze(0); };
-            snz.DropDownItems.Add(s30); snz.DropDownItems.Add(s60); snz.DropDownItems.Add(s120);
-            snz.DropDownItems.Add(new ToolStripSeparator()); snz.DropDownItems.Add(sClr);
+            ToolStripMenuItem snz = _trayMenu.AddGlassSubmenu("Snooze Auto-Sleep", "clock");
+            snz.DropDownItems.Add(GlassTrayMenu.CreateSubItem("30 minutes", "clock", delegate { SetSnooze(30); }));
+            snz.DropDownItems.Add(GlassTrayMenu.CreateSubItem("1 hour", "clock", delegate { SetSnooze(60); }));
+            snz.DropDownItems.Add(GlassTrayMenu.CreateSubItem("2 hours", "clock", delegate { SetSnooze(120); }));
+            snz.DropDownItems.Add(new ToolStripSeparator());
+            snz.DropDownItems.Add(GlassTrayMenu.CreateSubItem("Resume Now", "play", delegate { SetSnooze(0); }));
 
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("Exit PowerGuard");
-            exitItem.Click += delegate { ShutdownDaemon(); };
+            _trayMenu.AddGlassItem("Sleep Now", "moon", delegate
+            {
+                BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                AppLogger.Log("Power", "Manual Modern Standby triggered from tray.", _config.EnableLogging);
+                _keepAwakeActive = false;
+                _inModernStandbySleep = PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent);
+                _sleepStartInputTick = PowerEngine.GetLastInputTick();
+                SyncCountdownTimer();
+            });
 
-            menu.Items.Add(openItem); menu.Items.Add(_trayToggleAutoSleep); menu.Items.Add(snz);
-            menu.Items.Add(new ToolStripSeparator()); menu.Items.Add(exitItem);
-            _trayIcon.ContextMenuStrip = menu;
+            _trayMenu.AddGlassItem("Display Off", "screen", delegate { PowerEngine.TurnScreenOff(_msgForm.Handle); });
+
+            _trayMenu.Items.Add(new ToolStripSeparator());
+            _trayMenu.AddGlassItem("Exit PowerGuard", "exit", delegate { ShutdownDaemon(); }, false, true);
+
+            _trayIcon.ContextMenuStrip = _trayMenu;
         }
 
-        private Icon CreateTrayIcon(string label, Color accent)
+        private void RefreshTrayMenuHeader()
         {
-            using (Bitmap bmp = new Bitmap(32, 32))
-            using (Graphics g = Graphics.FromImage(bmp))
+            if (_trayMenu == null) return;
+            Color col = Color.FromArgb(52, 211, 153);
+            if (_statusTone == "amber") col = Color.FromArgb(251, 191, 36);
+            else if (_statusTone == "rose") col = Color.FromArgb(251, 113, 133);
+            else if (_statusTone == "cyan") col = Color.FromArgb(212, 212, 220);
+            else if (_statusTone == "neutral") col = Color.FromArgb(148, 163, 184);
+
+            _trayMenu.UpdateStatus(_lastBatteryPct, _statusText, col);
+            if (_trayToggleAutoSleep != null)
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.Clear(Color.Transparent);
-                using (SolidBrush bg = new SolidBrush(Color.FromArgb(14, 15, 20)))
-                using (Pen border = new Pen(accent, 2.5f))
-                {
-                    g.FillEllipse(bg, 1.5f, 1.5f, 29f, 29f);
-                    g.DrawEllipse(border, 1.5f, 1.5f, 29f, 29f);
-                }
-                float fsz = (label.Length >= 3) ? 8.5f : 11f;
-                using (Font f = new Font("Segoe UI", fsz, FontStyle.Bold, GraphicsUnit.Pixel))
-                using (SolidBrush tb = new SolidBrush(Color.FromArgb(248, 250, 252)))
-                using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                {
-                    g.DrawString(label, f, tb, new RectangleF(0, 1, 32, 31), sf);
-                }
-                IntPtr hIco = bmp.GetHicon();
-                try { return (Icon)Icon.FromHandle(hIco).Clone(); }
-                finally { PowerEngine.DestroyIcon(hIco); }
+                _trayToggleAutoSleep.Text = _config.AutoSleepEnabled ? "Pause Auto-Sleep" : "Resume Auto-Sleep";
+                GlassItemMeta meta = _trayToggleAutoSleep.Tag as GlassItemMeta;
+                if (meta != null) meta.IconKind = _config.AutoSleepEnabled ? "pause" : "play";
             }
         }
 
@@ -375,27 +378,15 @@ namespace PowerGuard.Daemon
                     AppLogger.Log("Power", shouldKeep ? ("AC connected — holding kernel PowerRequest (" + mode + ").") : "Kernel PowerRequest released.", _config.EnableLogging);
                 }
 
-                // 2. Tray Icon update
+                // 2. Tray tooltip & themed menu status update (icon stays consistent brand shield)
                 int pct = snap.HasBattery ? snap.Percent : 100;
+                _lastBatteryPct = pct;
                 bool isSnoozed = (DateTime.Now < _snoozeUntil);
-                Color trayCol = snap.IsOnAC ? Color.FromArgb(52, 211, 153)
-                    : (isSnoozed ? Color.FromArgb(228, 228, 231)
-                    : (snap.HasBattery && pct <= _config.BatteryThresholdPercent ? Color.FromArgb(251, 113, 133) : Color.FromArgb(251, 191, 36)));
-                string trayTag = snap.IsOnAC ? "AC" : (isSnoozed ? "SNZ" : (pct <= _config.BatteryThresholdPercent ? "LOW" : "DC"));
 
                 if (_trayIcon != null)
                 {
-                    string key = trayTag + "_" + pct;
-                    if (_lastTrayKey != key)
-                    {
-                        _lastTrayKey = key;
-                        Icon old = _trayIcon.Icon;
-                        _trayIcon.Icon = CreateTrayIcon(pct.ToString(), trayCol);
-                        if (old != null) old.Dispose();
-                    }
                     string tip = string.Format("PowerGuard: {0}% ({1})", pct, snap.StatusLabel);
                     _trayIcon.Text = (tip.Length > 63) ? tip.Substring(0, 63) : tip;
-                    if (_trayToggleAutoSleep != null) _trayToggleAutoSleep.Text = _config.AutoSleepEnabled ? "Pause Auto-Sleep" : "Resume Auto-Sleep";
                 }
 
                 // 3. State Machine

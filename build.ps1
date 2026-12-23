@@ -73,10 +73,8 @@ if (-not ((Test-Path -LiteralPath $coreDll) -and (Test-Path -LiteralPath $wfDll)
     }
 }
 
-# 0b. Generate crisp multi-resolution brand icon if missing
-if (-not (Test-Path -LiteralPath $IconPath)) {
-    & (Join-Path $RootDir 'scripts\generate-icon.ps1') -OutputPath $IconPath
-}
+# 0b. Always regenerate crisp multi-resolution brand icon to stay in sync with BrandLogo.tsx
+& (Join-Path $RootDir 'scripts\generate-icon.ps1') -OutputPath $IconPath
 
 # Stop running processes before replacing binaries in the local working folder
 Get-Process -Name 'PowerGuard','PowerGuard.Daemon' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -140,6 +138,7 @@ try {
         $asmDaemon,
         (Join-Path $RootDir 'daemon\src\AppConfig.cs'),
         (Join-Path $RootDir 'daemon\src\PowerEngine.cs'),
+        (Join-Path $RootDir 'daemon\src\TrayMenu.cs'),
         (Join-Path $RootDir 'daemon\src\DaemonCore.cs'),
         (Join-Path $RootDir 'daemon\src\DaemonProgram.cs')
     )

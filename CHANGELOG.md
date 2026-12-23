@@ -7,16 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-<!--
-Add upcoming changes here under Added / Changed / Fixed / Removed.
-To ship a new release, move items from [Unreleased] into a new top heading:
-
-  ## [X.Y.Z] - YYYY-MM-DD
-
-Pushing that commit to `main` automatically validates SemVer & tag uniqueness,
-creates tag `vX.Y.Z`, builds `PowerGuard-Setup-vX.Y.Z.exe` + portable ZIP,
-and publishes the GitHub Release.
--->
+### Changed
+- **Unified Brand Icon Everywhere:** Windows system tray (`NotifyIcon`), taskbar, Start Menu, Desktop shortcut, installer, and app UI now all share the exact same curved PowerGuard shield + lightning icon (including native 20×20 / 24×24 DPI sizes for crisp tray rendering).
+- **Dark Liquid Glass System Tray Menu:** Replaced the default WinForms context menu with a custom Windows 11 DWM rounded dark glass menu featuring a live battery/status header card, monochrome vector icons, rounded pill hover highlights, quick Sleep & Display Off actions, and themed submenus.
 
 ## [0.1.0] - 2026-12-23
 
