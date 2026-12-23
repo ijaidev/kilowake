@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Compiles PowerGuard.exe v2.0 with PerMonitorV2 DPI manifest using Windows' built-in .NET 4.x C# compiler.
+    Compiles PowerGuard.exe v3.0 (Liquid Glass Command Center) with PerMonitorV2 DPI manifest.
 #>
 
 [CmdletBinding()]
@@ -37,6 +37,7 @@ $refs = @(
 $sources = @(
     (Join-Path $SrcDir 'AppConfig.cs'),
     (Join-Path $SrcDir 'PowerEngine.cs'),
+    (Join-Path $SrcDir 'ThemeAndIcons.cs'),
     (Join-Path $SrcDir 'MainWindow.cs'),
     (Join-Path $SrcDir 'Program.cs')
 )
@@ -51,7 +52,7 @@ $argsList = @(
 foreach ($r in $refs) { $argsList += "/reference:$r" }
 foreach ($s in $sources) { $argsList += $s }
 
-Write-Host 'Compiling PowerGuard.exe v2.0...' -ForegroundColor Cyan
+Write-Host 'Compiling PowerGuard.exe v3.0 (Liquid Glass)...' -ForegroundColor Cyan
 & $CscExe @argsList
 if ($LASTEXITCODE -ne 0) {
     throw "Compilation failed with exit code $LASTEXITCODE"

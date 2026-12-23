@@ -1,23 +1,19 @@
-# PowerGuard v2.0
+# PowerGuard v3.0 — Windows 11 Liquid Glass Power Command Center
 
-A lightweight, native, event-driven Windows 11 WPF desktop app (~95 KB single executable, zero external dependencies) that puts your laptop into **true Modern Standby (`S0 Low Power Idle`)** when unplugged at low battery, automatically wakes it when **AC power returns**, and keeps your running apps active while plugged in.
+A lightweight, native, event-driven Windows 11 WPF desktop app (~140 KB single executable, zero external dependencies, **0% idle CPU in tray**) that unifies automatic low-battery **Modern Standby Sleep**, automatic **Wake-on-AC**, **Windows Power Policies** (lid, power button, display/sleep/hibernate timeouts, power modes, wakeup lock), **kernel battery IOCTL diagnostics**, and **power outage history** in a sleek **Liquid Glass (Acrylic / Mica)** interface.
 
-## Modern Windows 11 APIs Used
-- **Zero-Polling Event Engine** — Subscribes to kernel `WM_POWERBROADCAST` push notifications via `RegisterPowerSettingNotification` (`GUID_ACDC_POWER_SOURCE`, `GUID_BATTERY_PERCENTAGE_REMAINING`, `GUID_CONSOLE_DISPLAY_STATE`, `GUID_LIDSWITCH_STATE_CHANGE`, `GUID_POWER_SAVING_STATUS`) and `RegisterSuspendResumeNotification`. **0% idle CPU & zero background timers when in tray.**
-- **Kernel Power Requests** — Uses `PowerCreateRequest` / `PowerSetRequest` (`PowerRequestDisplayRequired` or `PowerRequestExecutionRequired`) with named reasons visible in `powercfg /requests`.
-- **Kernel Battery Telemetry** — Reads real-time milliwatt-hours (`Wh`), charge/discharge **Watts**, and ETA to sleep threshold in `< 0.1 ms` via `CallNtPowerInformation(SystemBatteryState)`.
-- **True Modern Standby Sleep** — Auto-detects `AoAc && !SystemS3` via `GetPwrCapabilities` and enters S0 Modern Standby via `WM_SYSCOMMAND / SC_MONITORPOWER` instead of falling back to un-wakeable S4 Hibernate.
-- **Native Task Scheduler COM API** — Manages Scheduled Tasks (`Schedule.Service`) in `< 5 ms` without spawning `schtasks.exe`.
-- **Windows 11 DWM & PerMonitorV2 DPI** — Seamless dark titlebar (`DWMWA_CAPTION_COLOR`), rounded corners (`DWMWA_WINDOW_CORNER_PREFERENCE`), subtle border (`DWMWA_BORDER_COLOR`), embedded `PerMonitorV2` manifest, and working-set memory trimming (`EmptyWorkingSet`) when minimized to tray.
-
-## Key Features
-- **Controls Tab** — Auto-Sleep toggle & threshold slider (`5%`–`95%`), flicker grace delay (`5s–30s`), Auto-Wake on AC, Keep-Awake Mode (`Screen + CPU` vs `Background`), Require Password on Wakeup (`CONSOLELOCK` + Modern Standby `DelayLockInterval`), Battery Hibernate Timeout, and Login Startup.
-- **Health Tab** — Live 6-point Wake-on-AC readiness diagnostics, live hardware telemetry (`Wh`, `Watts`, `Lid`, `Energy Saver`, `RAM`), 1-click **Optimize All**, and a safe **Test Sleep (3s)** trigger.
-- **Activity Tab** — Persisted **Outage & Sleep Session Tracker** (count, last outage duration, battery drain), real-time **Battery Trend Sparkline**, and activity log viewer.
-- **Smart Snooze & Tray Badge** — Live battery `%` rendered right inside the system tray icon, quick Snooze (`30m / 1h / 2h`), pre-sleep tray warning with click-to-cancel, and optional `PostWakeCommand` hook in `config.json`.
+## Highlights
+- **Liquid Glass Windows 11 UI** — Native DWM Acrylic Blur (`DWMWA_SYSTEMBACKDROP_TYPE`), live theme switcher (`Acrylic | Mica | Solid`), specular frosted glass cards, geometric hex-shield crest logo, animated circular battery ring gauge, smooth page-transition motion, and embedded `PerMonitorV2` DPI manifest.
+- **Zero-Polling Event Engine** — Kernel `WM_POWERBROADCAST` push notifications (`RegisterPowerSettingNotification` + `RegisterSuspendResumeNotification`), named `PowerCreateRequest` / `PowerSetRequest` keep-awake engine, native `Schedule.Service` COM Task Scheduler management, and `EmptyWorkingSet` RAM trimming when minimized to tray.
+- **Complete Windows Power Control Hub** — 5 minimalist sidebar sections (`Overview`, `Automation`, `Power Controls`, `Battery & Health`, `History`):
+  - **Overview** — Animated circular battery gauge, real-time Wh / Voltage / Watts / Health / ETA-to-sleep, 1-click Windows 11 Power Mode (`Efficiency | Balanced | Performance`), 2×2 quick toggles, and quick power actions (`Sleep Now`, `Snooze`, `Lock PC`, `Screen Off`, `Battery Report`).
+  - **Automation** — Auto-Sleep threshold (`5%–95%`), flicker grace delay, post-wake cooldown, pre-sleep warning alerts, Auto-Wake on AC (`Kernel-Power` Event 105), Keep-Awake mode (`Screen + CPU` vs `Background`), and optional Post-Wake Command Hook.
+  - **Power Controls** — Separate **On Battery (DC)** & **Plugged In (AC)** controls for Lid Close Action, Power Button Action, Display Timeout, Idle Sleep Timeout, Battery Hibernate Timeout, AC Unattended Sleep Timeout, Critical Battery Safety Level, Wakeup Password Lock (`CONSOLELOCK` + Modern Standby `DelayLockInterval`), and Login Startup.
+  - **Battery & Health** — Direct kernel `IOCTL_BATTERY_QUERY_INFORMATION` probe (Design vs. Full Charge Capacity, Battery Health %, Wear %, Chemistry, Live Voltage, Cycle Count), 6-point Wake-on-AC readiness checks, 1-click **Optimize All**, safe **Test Sleep (3s)**, and Windows HTML Battery Report generator.
+  - **History** — Persisted Outage & Backup KPIs, live vector Battery Trend Sparkline with threshold line, and filterable event log (`All | Outages | Power | Config`).
 
 ## Build & Install (Windows)
-No SDKs required — uses Windows' built-in .NET Framework 4.x C# compiler:
+No external SDKs required — compiles with Windows' built-in .NET Framework 4.x C# compiler:
 
 ```powershell
 # 1. Compile PowerGuard.exe (with embedded PerMonitorV2 manifest)

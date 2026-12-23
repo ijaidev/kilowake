@@ -2,18 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
-using System.Windows.Markup;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using MediaBrush = System.Windows.Media.Brush;
@@ -26,6 +24,9 @@ namespace PowerGuard
     public class MainWindow : Window
     {
         private AppConfig _config;
+        private WindowsPowerSettings _winSettings;
+        private BatteryHardwareInfo _hwInfo;
+
         private bool _isLoadingUi;
         private bool _isExiting;
         private bool _trayHintShown;
@@ -34,166 +35,158 @@ namespace PowerGuard
         private bool _inModernStandbySleep;
         private uint _sleepStartInputTick;
         private int _graceCountdown = -1;
+        private int _testSleepCountdown = -1;
         private DateTime _cooldownUntil = DateTime.MinValue;
         private DateTime _snoozeUntil = DateTime.MinValue;
-        private int _testSleepCountdown = -1;
         private bool _lidOpen = true;
         private bool _energySaverOn;
-        private int _displayState = 1; // 0=Off, 1=On, 2=Dimmed
+        private int _displayState = 1;
+        private int _activePage = 0;
+        private bool _powerControlsShowAc = false;
+        private string _logFilter = "All";
         private string _lastTrayKey = string.Empty;
 
-        // Native kernel power event subscription (zero idle polling!)
         private PowerNotificationRegistration _powerReg;
         private HwndSource _hwndSource;
-
-        // Timers: _countdownTimer ONLY runs during active countdowns; _uiTimer ONLY runs while window is visible!
         private DispatcherTimer _countdownTimer;
         private DispatcherTimer _uiTimer;
         private DispatcherTimer _sliderSaveTimer;
         private DispatcherTimer _toastTimer;
 
-        // Battery sparkline history (up to 60 points)
         private readonly List<double> _batteryHistory = new List<double>();
         private DateTime _lastHistorySample = DateTime.MinValue;
 
         private Forms.NotifyIcon _trayIcon;
         private Forms.ToolStripMenuItem _trayToggleAutoSleep;
-        private Forms.ToolStripMenuItem _traySnoozeMenu;
 
-        // Tabs
-        private RadioButton _tabControlsBtn;
-        private RadioButton _tabHealthBtn;
-        private RadioButton _tabActivityBtn;
-        private UIElement _controlsView;
-        private UIElement _healthView;
-        private UIElement _activityView;
+        // Shared Styles
+        private Style _toggleStyle;
+        private Style _sliderStyle;
+        private Style _navStyle;
+        private Style _segStyle;
+        private Style _glassBtnStyle;
+        private Style _primaryBtnStyle;
+        private Style _dangerBtnStyle;
+        private Style _scrollStyle;
 
-        // Hero UI
-        private Border _heroIconCircle;
-        private System.Windows.Shapes.Path _heroIconPath;
-        private TextBlock _txtPercent;
-        private TextBlock _txtPowerSource;
-        private TextBlock _txtSubTelemetry;
-        private Border _statusPill;
-        private TextBlock _txtStatusPill;
+        // Shell & Navigation
+        private Border _shellRoot;
+        private TextBlock _pageTitle;
+        private TextBlock _pageSubtitle;
+        private TextBlock _txtToast;
+        private Ellipse _sidebarPulseDot;
+        private TextBlock _sidebarStatusText;
+        private List<RadioButton> _backdropPills = new List<RadioButton>();
+        private UIElement[] _pages = new UIElement[5];
+        private RadioButton[] _navBtns = new RadioButton[5];
+
+        // Page 0: Overview
+        private BatteryRingGauge _ringGauge;
+        private TextBlock _ovHeadline;
+        private TextBlock _ovMetrics;
+        private Border _ovStatusPill;
+        private Ellipse _ovStatusDot;
+        private TextBlock _ovStatusText;
         private Button _btnCancelSleep;
-        private Button _btnSnooze;
-        private Grid _batteryTrack;
-        private Border _batteryFill;
-        private Border _thresholdMarker;
+        private List<RadioButton> _powerModePills = new List<RadioButton>();
+        private CheckBox _ovChkAutoSleep;
+        private TextBlock _ovSubAutoSleep;
+        private CheckBox _ovChkAutoWake;
+        private TextBlock _ovSubAutoWake;
+        private CheckBox _ovChkKeepAwake;
+        private TextBlock _ovSubKeepAwake;
+        private CheckBox _ovChkPassword;
+        private TextBlock _ovSubPassword;
+        private Button _ovBtnSnooze;
 
-        // Controls tab
-        private CheckBox _chkAutoSleep;
-        private Slider _sldThreshold;
-        private TextBlock _txtThresholdPill;
-        private List<RadioButton> _gracePills = new List<RadioButton>();
-        private UIElement _sleepSubPanel;
+        // Page 1: Automation
+        private CheckBox _auChkAutoSleep;
+        private Slider _auSldThreshold;
+        private TextBlock _auTxtThreshold;
+        private List<RadioButton> _auGracePills = new List<RadioButton>();
+        private List<RadioButton> _auCooldownPills = new List<RadioButton>();
+        private CheckBox _auChkNotify;
+        private UIElement _auSleepSub;
+        private CheckBox _auChkAutoWake;
+        private CheckBox _auChkOnlyAutoSleep;
+        private CheckBox _auChkKeepAwake;
+        private List<RadioButton> _auKeepModePills = new List<RadioButton>();
+        private UIElement _auKeepModeRow;
+        private TextBox _auTxtPostWakeCmd;
 
-        private CheckBox _chkAutoWake;
-        private CheckBox _chkOnlyWakeIfScript;
-        private CheckBox _chkKeepAwakeAC;
-        private List<RadioButton> _keepModePills = new List<RadioButton>();
-        private UIElement _keepModeRow;
+        // Page 2: Power Controls
+        private List<RadioButton> _pcScopePills = new List<RadioButton>();
+        private List<RadioButton> _pcLidPills = new List<RadioButton>();
+        private List<RadioButton> _pcPwrBtnPills = new List<RadioButton>();
+        private List<RadioButton> _pcDispPills = new List<RadioButton>();
+        private List<RadioButton> _pcSleepPills = new List<RadioButton>();
+        private TextBlock _pcExtraTimeoutTitle;
+        private TextBlock _pcExtraTimeoutSub;
+        private StackPanel _pcExtraTimeoutHost;
+        private List<RadioButton> _pcHibDcPills = new List<RadioButton>();
+        private List<RadioButton> _pcUnattendAcPills = new List<RadioButton>();
+        private UIElement _pcHibDcControl;
+        private UIElement _pcUnattendAcControl;
+        private List<RadioButton> _pcCritPctPills = new List<RadioButton>();
+        private CheckBox _pcChkPassword;
+        private CheckBox _pcChkLogin;
 
-        private CheckBox _chkRequirePassword;
-        private List<RadioButton> _hibernatePills = new List<RadioButton>();
-        private CheckBox _chkStartAtLogin;
+        // Page 3: Battery & Health
+        private TextBlock _hlHealthVal, _hlHealthSub;
+        private TextBlock _hlCapVal, _hlCapSub;
+        private TextBlock _hlVoltVal, _hlVoltSub;
+        private TextBlock _hlSysVal, _hlSysSub;
+        private Border _chkPillModern, _chkPillWake, _chkPillHib, _chkPillUnattend, _chkPillReq, _chkPillLock;
+        private TextBlock _chkTxtModern, _chkTxtWake, _chkTxtHib, _chkTxtUnattend, _chkTxtReq, _chkTxtLock;
+        private Button _hlBtnTestSleep;
 
-        // Health tab
-        private TextBlock _hModernStandby;
-        private Border _hModernStandbyPill;
-        private TextBlock _hWakeTask;
-        private Border _hWakeTaskPill;
-        private TextBlock _hHibernateDc;
-        private Border _hHibernateDcPill;
-        private TextBlock _hUnattendedAc;
-        private Border _hUnattendedAcPill;
-        private TextBlock _hPowerReq;
-        private Border _hPowerReqPill;
-        private TextBlock _hLockPolicy;
-        private Border _hLockPolicyPill;
-        private TextBlock _telCapacity;
-        private TextBlock _telWatts;
-        private TextBlock _telLidSaver;
-        private TextBlock _telRam;
-        private Button _btnTestSleep;
-
-        // Activity tab
-        private TextBlock _statOutageCount;
-        private TextBlock _statLastDuration;
-        private TextBlock _statLastDelta;
+        // Page 4: History
+        private TextBlock _hsOutageCount, _hsLastDuration, _hsLastDelta;
         private Canvas _sparkCanvas;
         private Polyline _sparkLine;
         private Polygon _sparkFill;
-        private TextBlock _txtSparkCaption;
-        private TextBox _txtLog;
-
-        // Footer
-        private TextBlock _txtToast;
-
-        // Fluent Windows 11 Dark Palette
-        private static readonly MediaBrush BgCanvas     = Freeze(new MediaSolidBrush(MediaColor.FromRgb(13, 17, 23)));    // #0D1117
-        private static readonly MediaBrush BgSurface    = Freeze(new MediaSolidBrush(MediaColor.FromRgb(22, 27, 34)));    // #161B22
-        private static readonly MediaBrush BgInset      = Freeze(new MediaSolidBrush(MediaColor.FromRgb(13, 17, 23)));    // #0D1117
-        private static readonly MediaBrush BorderSubtle = Freeze(new MediaSolidBrush(MediaColor.FromRgb(38, 45, 56)));    // #262D38
-        private static readonly MediaBrush DividerLine  = Freeze(new MediaSolidBrush(MediaColor.FromRgb(33, 38, 45)));    // #21262D
-        private static readonly MediaBrush TextMain     = Freeze(new MediaSolidBrush(MediaColor.FromRgb(240, 246, 252))); // #F0F6FC
-        private static readonly MediaBrush TextSub      = Freeze(new MediaSolidBrush(MediaColor.FromRgb(139, 148, 158))); // #8B949E
-        private static readonly MediaBrush AccentBlue   = Freeze(new MediaSolidBrush(MediaColor.FromRgb(59, 130, 246)));  // #3B82F6
-        private static readonly MediaBrush AccentGreen  = Freeze(new MediaSolidBrush(MediaColor.FromRgb(16, 185, 129)));  // #10B981
-        private static readonly MediaBrush AccentAmber  = Freeze(new MediaSolidBrush(MediaColor.FromRgb(245, 158, 11)));  // #F59E0B
-        private static readonly MediaBrush AccentRed    = Freeze(new MediaSolidBrush(MediaColor.FromRgb(239, 68, 68)));   // #EF4444
-
-        private static readonly MediaBrush PillGreenBg  = Freeze(new MediaSolidBrush(MediaColor.FromRgb(13, 42, 34)));
-        private static readonly MediaBrush PillBlueBg   = Freeze(new MediaSolidBrush(MediaColor.FromRgb(18, 36, 62)));
-        private static readonly MediaBrush PillAmberBg  = Freeze(new MediaSolidBrush(MediaColor.FromRgb(46, 34, 15)));
-        private static readonly MediaBrush PillRedBg    = Freeze(new MediaSolidBrush(MediaColor.FromRgb(54, 20, 24)));
-        private static readonly MediaBrush PillGrayBg   = Freeze(new MediaSolidBrush(MediaColor.FromRgb(33, 38, 45)));
-
-        private Style _toggleStyle;
-        private Style _sliderStyle;
-        private Style _segmentPillStyle;
-        private Style _tabPillStyle;
-        private Style _ghostBtnStyle;
-        private Style _primaryBtnStyle;
-        private Style _dangerBtnStyle;
-        private Style _thinScrollBarStyle;
-
-        private static MediaSolidBrush Freeze(MediaSolidBrush b)
-        {
-            b.Freeze();
-            return b;
-        }
+        private Line _sparkThresholdLine;
+        private TextBlock _hsSparkCaption;
+        private TextBox _hsLogBox;
 
         public MainWindow(bool startHiddenInTray)
         {
             _config = AppConfig.Load();
+            _winSettings = PowerEngine.GetAllWindowsPowerSettings();
+            _hwInfo = new BatteryHardwareInfo { Chemistry = "LIon", DeviceName = "Battery", Manufacturer = "" };
 
             Title = "PowerGuard";
-            Width = 544;
-            Height = 758;
-            MinWidth = 510;
-            MinHeight = 680;
+            Width = 860;
+            Height = 568;
+            MinWidth = 820;
+            MinHeight = 540;
             ResizeMode = ResizeMode.CanMinimize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = BgCanvas;
-            Foreground = TextMain;
+            Background = System.Windows.Media.Brushes.Transparent;
+            Foreground = Theme.TextMain;
             FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI");
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
 
+            WindowChrome chrome = new WindowChrome
+            {
+                CaptionHeight = 44,
+                CornerRadius = new CornerRadius(12),
+                GlassFrameThickness = new Thickness(-1),
+                ResizeBorderThickness = new Thickness(5),
+                UseAeroCaptionButtons = false
+            };
+            WindowChrome.SetWindowChrome(this, chrome);
+
             BuildStyles();
-            BuildUi();
+            BuildShell();
             SetupTrayIcon();
-            ApplyWindowIcon();
+            try { Icon = Theme.BuildWindowIconSource(); } catch { }
 
             SourceInitialized += MainWindow_SourceInitialized;
             Closing += MainWindow_Closing;
             IsVisibleChanged += MainWindow_IsVisibleChanged;
 
-            // Event-driven architecture:
-            // - _countdownTimer ONLY runs during active grace countdown / snooze / test-sleep (0 wakeups otherwise!)
-            // - _uiTimer ONLY runs while window is visible to refresh live Watts / RAM / Sparkline (0 wakeups in tray!)
             _countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _countdownTimer.Tick += CountdownTimer_Tick;
 
@@ -203,8 +196,8 @@ namespace PowerGuard
                 if (Visibility == Visibility.Visible)
                 {
                     EvaluatePowerState(false);
-                    if (_healthView.Visibility == Visibility.Visible) RefreshHealthTelemetry();
-                    if (_activityView.Visibility == Visibility.Visible) RefreshActivityView();
+                    if (_activePage == 3) RefreshHealthHardwareCards();
+                    if (_activePage == 4) RefreshHistoryView();
                 }
             };
 
@@ -219,17 +212,16 @@ namespace PowerGuard
             _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             _toastTimer.Tick += delegate { _toastTimer.Stop(); _txtToast.Text = string.Empty; };
 
-            LoadImmediateState();
-            RefreshTaskStatesAsync();
+            LoadStateIntoUi();
+            RefreshAsyncData();
 
-            AppLogger.Log("App", string.Format("PowerGuard v2.0 started (Event-Driven, ModernStandby={0}, Threshold={1}%, KeepAwake={2}/{3}).",
-                PowerEngine.IsModernStandby(), _config.BatteryThresholdPercent, _config.KeepAwakeOnAC, _config.KeepAwakeMode), _config.EnableLogging);
+            AppLogger.Log("App", string.Format("PowerGuard v3.0 Liquid Glass started (Backdrop={0}, Threshold={1}%, ModernStandby={2}).",
+                _config.BackdropStyle, _config.BatteryThresholdPercent, PowerEngine.IsModernStandby()), _config.EnableLogging);
 
             EvaluatePowerState(true);
 
             if (startHiddenInTray)
             {
-                // Ensure HWND exists so WM_POWERBROADCAST notifications work even when starting hidden!
                 IntPtr h = new WindowInteropHelper(this).EnsureHandle();
                 AttachPowerHooks(h);
                 ShowInTaskbar = false;
@@ -246,18 +238,33 @@ namespace PowerGuard
         private void MainWindow_SourceInitialized(object sender, EventArgs e)
         {
             IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            PowerEngine.ApplyWindows11Chrome(hwnd);
+            HwndSource src = HwndSource.FromHwnd(hwnd);
+            if (src != null && src.CompositionTarget != null)
+            {
+                src.CompositionTarget.BackgroundColor = MediaColor.FromArgb(0, 0, 0, 0);
+            }
+            ApplyBackdropStyle(_config.BackdropStyle);
             AttachPowerHooks(hwnd);
+        }
+
+        private void ApplyBackdropStyle(string style)
+        {
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                PowerEngine.ApplyLiquidGlassBackdrop(hwnd, style);
+            }
+            if (_shellRoot != null)
+            {
+                _shellRoot.Background = (style == "Solid") ? Theme.ShellSolidBg : Theme.ShellAcrylicTint;
+            }
         }
 
         private void AttachPowerHooks(IntPtr hwnd)
         {
             if (_powerReg != null || hwnd == IntPtr.Zero) return;
             _hwndSource = HwndSource.FromHwnd(hwnd);
-            if (_hwndSource != null)
-            {
-                _hwndSource.AddHook(WndProcHook);
-            }
+            if (_hwndSource != null) _hwndSource.AddHook(WndProcHook);
             _powerReg = new PowerNotificationRegistration(hwnd);
         }
 
@@ -277,39 +284,28 @@ namespace PowerGuard
                         PowerEngine.POWERBROADCAST_SETTING_HEADER hdr =
                             (PowerEngine.POWERBROADCAST_SETTING_HEADER)Marshal.PtrToStructure(lParam, typeof(PowerEngine.POWERBROADCAST_SETTING_HEADER));
 
-                        if (hdr.PowerSetting == PowerEngine.GUID_ACDC_POWER_SOURCE)
+                        if (hdr.PowerSetting == PowerEngine.GUID_ACDC_POWER_SOURCE || hdr.PowerSetting == PowerEngine.GUID_BATTERY_PERCENTAGE_REMAINING)
                         {
-                            // Instant (< 1ms) kernel notification on charger plug/unplug!
-                            EvaluatePowerState(true);
-                        }
-                        else if (hdr.PowerSetting == PowerEngine.GUID_BATTERY_PERCENTAGE_REMAINING)
-                        {
-                            // Instant kernel notification when battery % changes!
                             EvaluatePowerState(true);
                         }
                         else if (hdr.PowerSetting == PowerEngine.GUID_CONSOLE_DISPLAY_STATE)
                         {
-                            int prevDisplay = _displayState;
-                            _displayState = hdr.Data; // 0=Off, 1=On, 2=Dimmed
-                            if (prevDisplay == 0 && _displayState == 1 && _inModernStandbySleep)
-                            {
-                                OnSystemResumed("DisplayWake");
-                            }
+                            int prev = _displayState;
+                            _displayState = hdr.Data;
+                            if (prev == 0 && _displayState == 1 && _inModernStandbySleep) OnSystemResumed("DisplayWake");
                         }
                         else if (hdr.PowerSetting == PowerEngine.GUID_LIDSWITCH_STATE_CHANGE)
                         {
                             _lidOpen = (hdr.Data != 0);
-                            if (Visibility == Visibility.Visible && _healthView.Visibility == Visibility.Visible) RefreshHealthTelemetry();
+                            if (Visibility == Visibility.Visible && _activePage == 3) RefreshHealthHardwareCards();
                         }
                         else if (hdr.PowerSetting == PowerEngine.GUID_POWER_SAVING_STATUS)
                         {
                             _energySaverOn = (hdr.Data != 0);
-                            if (Visibility == Visibility.Visible && _healthView.Visibility == Visibility.Visible) RefreshHealthTelemetry();
+                            if (Visibility == Visibility.Visible && _activePage == 3) RefreshHealthHardwareCards();
                         }
                     }
-                    catch
-                    {
-                    }
+                    catch { }
                 }
             }
             return IntPtr.Zero;
@@ -322,7 +318,6 @@ namespace PowerGuard
             _inModernStandbySleep = false;
             _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
 
-            // Record manual/non-AC wake session if WakeOnAC didn't already record it
             DateTime sleepTime;
             int sleepPct;
             if (wasAutoSlept && !after.IsOnAC && SleepSessionStore.TryReadSleepMarker(out sleepTime, out sleepPct))
@@ -342,12 +337,10 @@ namespace PowerGuard
             {
                 _uiTimer.Start();
                 EvaluatePowerState(false);
-                if (_healthView.Visibility == Visibility.Visible) RefreshHealthViewAsync();
-                if (_activityView.Visibility == Visibility.Visible) RefreshActivityView();
+                RefreshAsyncData();
             }
             else
             {
-                // Zero UI polling in tray — kernel WM_POWERBROADCAST drives everything!
                 _uiTimer.Stop();
                 PowerEngine.TrimMemory();
             }
@@ -362,12 +355,8 @@ namespace PowerGuard
             Topmost = true;
             Topmost = false;
             Focus();
-
-            SyncNativePowerSettingsToUi();
-            RefreshTaskStatesAsync();
+            RefreshAsyncData();
             EvaluatePowerState(false);
-            if (_healthView.Visibility == Visibility.Visible) RefreshHealthViewAsync();
-            if (_activityView.Visibility == Visibility.Visible) RefreshActivityView();
         }
 
         public void ExitApplication()
@@ -380,13 +369,7 @@ namespace PowerGuard
             if (_powerReg != null) { _powerReg.Dispose(); _powerReg = null; }
             if (_hwndSource != null) { _hwndSource.RemoveHook(WndProcHook); _hwndSource = null; }
             PowerEngine.DisposePowerRequest();
-
-            if (_trayIcon != null)
-            {
-                _trayIcon.Visible = false;
-                _trayIcon.Dispose();
-                _trayIcon = null;
-            }
+            if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; }
             AppLogger.Log("App", "PowerGuard exited by user.", _config.EnableLogging);
             Close();
             System.Windows.Application.Current.Shutdown();
@@ -402,354 +385,225 @@ namespace PowerGuard
                 if (!_trayHintShown && _trayIcon != null)
                 {
                     _trayHintShown = true;
-                    _trayIcon.ShowBalloonTip(2000, "PowerGuard", "Running event-driven in the system tray (0% idle CPU).", Forms.ToolTipIcon.Info);
+                    _trayIcon.ShowBalloonTip(2000, "PowerGuard", "Minimized to tray (event-driven, ~15 MB RAM, 0% idle CPU).", Forms.ToolTipIcon.Info);
                 }
             }
         }
 
         private void BuildStyles()
         {
-            string toggleXaml =
-                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-                "       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='CheckBox'>" +
-                "  <Setter Property='Cursor' Value='Hand'/>" +
-                "  <Setter Property='VerticalAlignment' Value='Center'/>" +
-                "  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>" +
-                "  <Setter Property='Template'>" +
-                "    <Setter.Value>" +
-                "      <ControlTemplate TargetType='CheckBox'>" +
-                "        <Border x:Name='Track' Width='42' Height='22' CornerRadius='11' Background='#212834' BorderBrush='#343E4F' BorderThickness='1'>" +
-                "          <Grid>" +
-                "            <Ellipse x:Name='Thumb' Width='16' Height='16' Fill='#C9D1D9' HorizontalAlignment='Left' Margin='2,0,0,0'>" +
-                "              <Ellipse.RenderTransform><TranslateTransform x:Name='ThumbShift' X='0'/></Ellipse.RenderTransform>" +
-                "            </Ellipse>" +
-                "          </Grid>" +
-                "        </Border>" +
-                "        <ControlTemplate.Triggers>" +
-                "          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Track' Property='BorderBrush' Value='#58A6FF'/></Trigger>" +
-                "          <Trigger Property='IsChecked' Value='True'>" +
-                "            <Setter TargetName='Track' Property='Background' Value='#2563EB'/>" +
-                "            <Setter TargetName='Track' Property='BorderBrush' Value='#3B82F6'/>" +
-                "            <Setter TargetName='Thumb' Property='Fill' Value='#FFFFFF'/>" +
-                "            <Trigger.EnterActions><BeginStoryboard><Storyboard>" +
-                "              <DoubleAnimation Storyboard.TargetName='ThumbShift' Storyboard.TargetProperty='X' To='20' Duration='0:0:0.13'>" +
-                "                <DoubleAnimation.EasingFunction><CubicEase EasingMode='EaseOut'/></DoubleAnimation.EasingFunction>" +
-                "              </DoubleAnimation>" +
-                "            </Storyboard></BeginStoryboard></Trigger.EnterActions>" +
-                "            <Trigger.ExitActions><BeginStoryboard><Storyboard>" +
-                "              <DoubleAnimation Storyboard.TargetName='ThumbShift' Storyboard.TargetProperty='X' To='0' Duration='0:0:0.13'>" +
-                "                <DoubleAnimation.EasingFunction><CubicEase EasingMode='EaseOut'/></DoubleAnimation.EasingFunction>" +
-                "              </DoubleAnimation>" +
-                "            </Storyboard></BeginStoryboard></Trigger.ExitActions>" +
-                "          </Trigger>" +
-                "          <Trigger Property='IsEnabled' Value='False'><Setter TargetName='Track' Property='Opacity' Value='0.38'/></Trigger>" +
-                "        </ControlTemplate.Triggers>" +
-                "      </ControlTemplate>" +
-                "    </Setter.Value>" +
-                "  </Setter>" +
-                "</Style>";
-            _toggleStyle = (Style)XamlReader.Parse(toggleXaml);
-
-            string sliderXaml =
-                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-                "       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Slider'>" +
-                "  <Setter Property='Cursor' Value='Hand'/>" +
-                "  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>" +
-                "  <Setter Property='Template'>" +
-                "    <Setter.Value>" +
-                "      <ControlTemplate TargetType='Slider'>" +
-                "        <Grid VerticalAlignment='Center' Height='22'>" +
-                "          <Border Height='4' CornerRadius='2' Background='#262D38' VerticalAlignment='Center'/>" +
-                "          <Track x:Name='PART_Track'>" +
-                "            <Track.DecreaseRepeatButton>" +
-                "              <RepeatButton Command='Slider.DecreaseLarge'>" +
-                "                <RepeatButton.Template><ControlTemplate TargetType='RepeatButton'>" +
-                "                  <Border Height='4' CornerRadius='2' Background='#3B82F6' VerticalAlignment='Center'/>" +
-                "                </ControlTemplate></RepeatButton.Template>" +
-                "              </RepeatButton>" +
-                "            </Track.DecreaseRepeatButton>" +
-                "            <Track.IncreaseRepeatButton>" +
-                "              <RepeatButton Command='Slider.IncreaseLarge'>" +
-                "                <RepeatButton.Template><ControlTemplate TargetType='RepeatButton'>" +
-                "                  <Border Height='14' Background='Transparent'/>" +
-                "                </ControlTemplate></RepeatButton.Template>" +
-                "              </RepeatButton>" +
-                "            </Track.IncreaseRepeatButton>" +
-                "            <Track.Thumb>" +
-                "              <Thumb Width='16' Height='16'>" +
-                "                <Thumb.Template><ControlTemplate TargetType='Thumb'>" +
-                "                  <Ellipse x:Name='Dot' Width='16' Height='16' Fill='#F0F6FC' Stroke='#3B82F6' StrokeThickness='2.5'/>" +
-                "                  <ControlTemplate.Triggers>" +
-                "                    <Trigger Property='IsMouseOver' Value='True'>" +
-                "                      <Setter TargetName='Dot' Property='Fill' Value='#FFFFFF'/>" +
-                "                      <Setter TargetName='Dot' Property='Stroke' Value='#60A5FA'/>" +
-                "                      <Setter TargetName='Dot' Property='StrokeThickness' Value='3'/>" +
-                "                    </Trigger>" +
-                "                  </ControlTemplate.Triggers>" +
-                "                </ControlTemplate></Thumb.Template>" +
-                "              </Thumb>" +
-                "            </Track.Thumb>" +
-                "          </Track>" +
-                "        </Grid>" +
-                "        <ControlTemplate.Triggers><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.38'/></Trigger></ControlTemplate.Triggers>" +
-                "      </ControlTemplate>" +
-                "    </Setter.Value>" +
-                "  </Setter>" +
-                "</Style>";
-            _sliderStyle = (Style)XamlReader.Parse(sliderXaml);
-
-            string segPillXaml =
-                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-                "       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='RadioButton'>" +
-                "  <Setter Property='Cursor' Value='Hand'/>" +
-                "  <Setter Property='Foreground' Value='#8B949E'/>" +
-                "  <Setter Property='FontSize' Value='11.5'/>" +
-                "  <Setter Property='FontWeight' Value='Medium'/>" +
-                "  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>" +
-                "  <Setter Property='Template'>" +
-                "    <Setter.Value>" +
-                "      <ControlTemplate TargetType='RadioButton'>" +
-                "        <Border x:Name='Bd' Background='Transparent' CornerRadius='5' Padding='9,3.5'>" +
-                "          <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>" +
-                "        </Border>" +
-                "        <ControlTemplate.Triggers>" +
-                "          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Bd' Property='Background' Value='#212834'/><Setter Property='Foreground' Value='#F0F6FC'/></Trigger>" +
-                "          <Trigger Property='IsChecked' Value='True'><Setter TargetName='Bd' Property='Background' Value='#2563EB'/><Setter Property='Foreground' Value='#FFFFFF'/><Setter Property='FontWeight' Value='SemiBold'/></Trigger>" +
-                "          <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.38'/></Trigger>" +
-                "        </ControlTemplate.Triggers>" +
-                "      </ControlTemplate>" +
-                "    </Setter.Value>" +
-                "  </Setter>" +
-                "</Style>";
-            _segmentPillStyle = (Style)XamlReader.Parse(segPillXaml);
-
-            string tabPillXaml =
-                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-                "       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='RadioButton'>" +
-                "  <Setter Property='Cursor' Value='Hand'/>" +
-                "  <Setter Property='Foreground' Value='#8B949E'/>" +
-                "  <Setter Property='FontSize' Value='12'/>" +
-                "  <Setter Property='FontWeight' Value='SemiBold'/>" +
-                "  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>" +
-                "  <Setter Property='Template'>" +
-                "    <Setter.Value>" +
-                "      <ControlTemplate TargetType='RadioButton'>" +
-                "        <Border x:Name='Bd' Background='Transparent' CornerRadius='6' Padding='11,4.5'>" +
-                "          <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>" +
-                "        </Border>" +
-                "        <ControlTemplate.Triggers>" +
-                "          <Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='#F0F6FC'/></Trigger>" +
-                "          <Trigger Property='IsChecked' Value='True'><Setter TargetName='Bd' Property='Background' Value='#262D38'/><Setter Property='Foreground' Value='#F0F6FC'/></Trigger>" +
-                "        </ControlTemplate.Triggers>" +
-                "      </ControlTemplate>" +
-                "    </Setter.Value>" +
-                "  </Setter>" +
-                "</Style>";
-            _tabPillStyle = (Style)XamlReader.Parse(tabPillXaml);
-
-            string ghostBtnXaml =
-                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-                "       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
-                "  <Setter Property='Background' Value='#161B22'/>" +
-                "  <Setter Property='Foreground' Value='#C9D1D9'/>" +
-                "  <Setter Property='Padding' Value='11,5'/>" +
-                "  <Setter Property='FontSize' Value='12'/>" +
-                "  <Setter Property='Cursor' Value='Hand'/>" +
-                "  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>" +
-                "  <Setter Property='Template'>" +
-                "    <Setter.Value>" +
-                "      <ControlTemplate TargetType='Button'>" +
-                "        <Border x:Name='Bd' Background='{TemplateBinding Background}' BorderBrush='#262D38' BorderThickness='1' CornerRadius='6' Padding='{TemplateBinding Padding}'>" +
-                "          <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>" +
-                "        </Border>" +
-                "        <ControlTemplate.Triggers>" +
-                "          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Bd' Property='Background' Value='#212834'/><Setter TargetName='Bd' Property='BorderBrush' Value='#3B4554'/><Setter Property='Foreground' Value='#FFFFFF'/></Trigger>" +
-                "          <Trigger Property='IsPressed' Value='True'><Setter TargetName='Bd' Property='Background' Value='#2B3342'/></Trigger>" +
-                "        </ControlTemplate.Triggers>" +
-                "      </ControlTemplate>" +
-                "    </Setter.Value>" +
-                "  </Setter>" +
-                "</Style>";
-            _ghostBtnStyle = (Style)XamlReader.Parse(ghostBtnXaml);
-
-            string primaryBtnXaml =
-                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-                "       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
-                "  <Setter Property='Background' Value='#2563EB'/>" +
-                "  <Setter Property='Foreground' Value='#FFFFFF'/>" +
-                "  <Setter Property='Padding' Value='13,6'/>" +
-                "  <Setter Property='FontSize' Value='12'/>" +
-                "  <Setter Property='FontWeight' Value='SemiBold'/>" +
-                "  <Setter Property='Cursor' Value='Hand'/>" +
-                "  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>" +
-                "  <Setter Property='Template'>" +
-                "    <Setter.Value>" +
-                "      <ControlTemplate TargetType='Button'>" +
-                "        <Border x:Name='Bd' Background='{TemplateBinding Background}' CornerRadius='7' Padding='{TemplateBinding Padding}'>" +
-                "          <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>" +
-                "        </Border>" +
-                "        <ControlTemplate.Triggers>" +
-                "          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Bd' Property='Background' Value='#3B82F6'/></Trigger>" +
-                "          <Trigger Property='IsPressed' Value='True'><Setter TargetName='Bd' Property='Background' Value='#1D4ED8'/></Trigger>" +
-                "        </ControlTemplate.Triggers>" +
-                "      </ControlTemplate>" +
-                "    </Setter.Value>" +
-                "  </Setter>" +
-                "</Style>";
-            _primaryBtnStyle = (Style)XamlReader.Parse(primaryBtnXaml);
-
-            string dangerBtnXaml =
-                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-                "       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
-                "  <Setter Property='Background' Value='#DC2626'/>" +
-                "  <Setter Property='Foreground' Value='#FFFFFF'/>" +
-                "  <Setter Property='Padding' Value='12,4.5'/>" +
-                "  <Setter Property='FontSize' Value='11.5'/>" +
-                "  <Setter Property='FontWeight' Value='SemiBold'/>" +
-                "  <Setter Property='Cursor' Value='Hand'/>" +
-                "  <Setter Property='FocusVisualStyle' Value='{x:Null}'/>" +
-                "  <Setter Property='Template'>" +
-                "    <Setter.Value>" +
-                "      <ControlTemplate TargetType='Button'>" +
-                "        <Border x:Name='Bd' Background='{TemplateBinding Background}' CornerRadius='11' Padding='{TemplateBinding Padding}'>" +
-                "          <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>" +
-                "        </Border>" +
-                "        <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Bd' Property='Background' Value='#EF4444'/></Trigger></ControlTemplate.Triggers>" +
-                "      </ControlTemplate>" +
-                "    </Setter.Value>" +
-                "  </Setter>" +
-                "</Style>";
-            _dangerBtnStyle = (Style)XamlReader.Parse(dangerBtnXaml);
-
-            string scrollXaml =
-                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-                "       xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>" +
-                "  <Setter Property='Width' Value='7'/>" +
-                "  <Setter Property='MinWidth' Value='7'/>" +
-                "  <Setter Property='Background' Value='Transparent'/>" +
-                "  <Setter Property='Template'>" +
-                "    <Setter.Value>" +
-                "      <ControlTemplate TargetType='ScrollBar'>" +
-                "        <Track x:Name='PART_Track' IsDirectionReversed='True'>" +
-                "          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'>" +
-                "            <Border Background='#30363D' CornerRadius='3.5' Margin='1'/>" +
-                "          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
-                "        </Track>" +
-                "      </ControlTemplate>" +
-                "    </Setter.Value>" +
-                "  </Setter>" +
-                "</Style>";
-            _thinScrollBarStyle = (Style)XamlReader.Parse(scrollXaml);
+            _toggleStyle = Theme.CreateToggleStyle();
+            _sliderStyle = Theme.CreateSliderStyle();
+            _navStyle = Theme.CreateNavItemStyle();
+            _segStyle = Theme.CreateSegmentPillStyle();
+            _glassBtnStyle = Theme.CreateGlassButtonStyle();
+            _primaryBtnStyle = Theme.CreatePrimaryButtonStyle();
+            _dangerBtnStyle = Theme.CreateDangerButtonStyle();
+            _scrollStyle = Theme.CreateThinScrollBarStyle();
         }
 
-        private void BuildUi()
+        private void BuildShell()
         {
-            Grid rootGrid = new Grid { Margin = new Thickness(18, 10, 18, 14) };
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Content = rootGrid;
-
-            // 1. HEADER BAR
-            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 11) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            StackPanel brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            Border logoBadge = new Border
+            _shellRoot = new Border
             {
-                Width = 28,
-                Height = 28,
-                CornerRadius = new CornerRadius(8),
-                Background = PillBlueBg,
-                BorderBrush = AccentBlue,
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(0, 0, 10, 0),
-                Child = CreateIcon("M13,2 L4,14 H11 L10,22 L19,10 H12 Z", AccentBlue, 15)
+                Background = (_config.BackdropStyle == "Solid") ? Theme.ShellSolidBg : Theme.ShellAcrylicTint
             };
-            brand.Children.Add(logoBadge);
 
-            StackPanel brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            StackPanel titleLine = new StackPanel { Orientation = Orientation.Horizontal };
-            titleLine.Children.Add(new TextBlock { Text = "PowerGuard", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = TextMain });
-            Border verBadge = new Border { Background = PillGrayBg, CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            verBadge.Child = new TextBlock { Text = "v2.0", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = TextSub };
-            titleLine.Children.Add(verBadge);
-            brandText.Children.Add(titleLine);
-            brand.Children.Add(brandText);
-            header.Children.Add(brand);
+            Grid mainGrid = new Grid();
+            mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(206) });
+            mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // 3-Tab Segmented Switcher
-            Border tabShell = new Border
+            // LEFT FROSTED SIDEBAR
+            Border sidebar = new Border
             {
-                Background = BgSurface,
-                BorderBrush = BorderSubtle,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(2)
+                Background = Theme.SidebarGlass,
+                BorderBrush = Theme.DividerGlass,
+                BorderThickness = new Thickness(0, 0, 1, 0),
+                Padding = new Thickness(14, 16, 14, 14)
             };
-            StackPanel tabRow = new StackPanel { Orientation = Orientation.Horizontal };
-            _tabControlsBtn = new RadioButton { Content = "Controls", GroupName = "MainTabs", Style = _tabPillStyle, IsChecked = true };
-            _tabHealthBtn = new RadioButton { Content = "Health", GroupName = "MainTabs", Style = _tabPillStyle };
-            _tabActivityBtn = new RadioButton { Content = "Activity", GroupName = "MainTabs", Style = _tabPillStyle };
-            _tabControlsBtn.Checked += delegate { SwitchTab(0); };
-            _tabHealthBtn.Checked += delegate { SwitchTab(1); };
-            _tabActivityBtn.Checked += delegate { SwitchTab(2); };
-            tabRow.Children.Add(_tabControlsBtn);
-            tabRow.Children.Add(_tabHealthBtn);
-            tabRow.Children.Add(_tabActivityBtn);
-            tabShell.Child = tabRow;
-            Grid.SetColumn(tabShell, 1);
-            header.Children.Add(tabShell);
-            rootGrid.Children.Add(header);
 
-            // 2. HERO BATTERY TELEMETRY CARD
-            Border heroCard = new Border
+            Grid sideGrid = new Grid();
+            sideGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Brand
+            sideGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Nav
+            sideGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Footer
+
+            // Brand header with new crest logo
+            StackPanel brandRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 2, 0, 22) };
+            brandRow.Children.Add(Theme.BuildBrandLogo(34));
+            StackPanel brandCol = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            StackPanel nameRow = new StackPanel { Orientation = Orientation.Horizontal };
+            nameRow.Children.Add(new TextBlock { Text = "PowerGuard", FontSize = 15.5, FontWeight = FontWeights.Bold, Foreground = Theme.TextMain });
+            Border vPill = new Border { Background = Theme.PillBlueBg, CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            vPill.Child = new TextBlock { Text = "3.0", FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = Theme.AccentCyan };
+            nameRow.Children.Add(vPill);
+            brandCol.Children.Add(nameRow);
+            brandCol.Children.Add(new TextBlock { Text = "Power Command Center", FontSize = 10.2, Foreground = Theme.TextSub, Margin = new Thickness(0, 1, 0, 0) });
+            brandRow.Children.Add(brandCol);
+            sideGrid.Children.Add(brandRow);
+
+            // Navigation Rail (Icons + Text)
+            StackPanel navStack = new StackPanel();
+            string[] navNames = new string[] { "Overview", "Automation", "Power Controls", "Battery & Health", "History" };
+            string[] navIcons = new string[] { Theme.IconOverview, Theme.IconBolt, Theme.IconSliders, Theme.IconShield, Theme.IconHistory };
+            for (int i = 0; i < 5; i++)
             {
-                Background = BgSurface,
-                BorderBrush = BorderSubtle,
+                int idx = i;
+                RadioButton rb = new RadioButton { GroupName = "SideNav", Style = _navStyle, IsChecked = (i == 0) };
+                WindowChrome.SetIsHitTestVisibleInChrome(rb, true);
+                StackPanel itemContent = new StackPanel { Orientation = Orientation.Horizontal };
+                itemContent.Children.Add(Theme.MakeIcon(navIcons[i], Theme.AccentCyan, 15));
+                itemContent.Children.Add(new TextBlock { Text = navNames[i], Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+                rb.Content = itemContent;
+                rb.Checked += delegate { NavigateTo(idx); };
+                _navBtns[i] = rb;
+                navStack.Children.Add(rb);
+            }
+            Grid.SetRow(navStack, 1);
+            sideGrid.Children.Add(navStack);
+
+            // Sidebar Footer (Live Pulse + Glass Backdrop Switcher)
+            StackPanel sideFoot = new StackPanel();
+            Border statusChip = new Border
+            {
+                Background = Theme.InsetGlass,
+                BorderBrush = Theme.DividerGlass,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(15, 11, 15, 12),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(10, 7, 10, 7),
                 Margin = new Thickness(0, 0, 0, 10)
             };
-            StackPanel heroStack = new StackPanel();
-            Grid heroTop = new Grid();
-            heroTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            heroTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            heroTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            StackPanel pulseRow = new StackPanel { Orientation = Orientation.Horizontal };
+            _sidebarPulseDot = new Ellipse { Width = 8, Height = 8, Fill = Theme.AccentGreen, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            Theme.StartPulseAnimation(_sidebarPulseDot);
+            _sidebarStatusText = new TextBlock { Text = "Keeping Awake", FontSize = 11.2, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain, VerticalAlignment = VerticalAlignment.Center };
+            pulseRow.Children.Add(_sidebarPulseDot);
+            pulseRow.Children.Add(_sidebarStatusText);
+            statusChip.Child = pulseRow;
+            sideFoot.Children.Add(statusChip);
 
-            _heroIconCircle = new Border
+            sideFoot.Children.Add(new TextBlock { Text = "GLASS THEME", FontSize = 9.2, FontWeight = FontWeights.Bold, Foreground = Theme.TextDim, Margin = new Thickness(2, 0, 0, 4) });
+            Border glassShell = new Border { Background = Theme.InsetGlass, BorderBrush = Theme.DividerGlass, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
+            UniformGrid glassGrid = new UniformGrid { Columns = 3 };
+            string[] gLabels = new string[] { "Acrylic", "Mica", "Solid" };
+            for (int gi = 0; gi < 3; gi++)
             {
-                Width = 42,
-                Height = 42,
-                CornerRadius = new CornerRadius(21),
-                Background = PillGreenBg,
-                Margin = new Thickness(0, 0, 12, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            _heroIconPath = CreateIcon("M13,2 L4,14 H11 L10,22 L19,10 H12 Z", AccentGreen, 20);
-            _heroIconCircle.Child = _heroIconPath;
-            heroTop.Children.Add(_heroIconCircle);
+                int gVal = gi;
+                RadioButton grb = new RadioButton { Content = gLabels[gi], Tag = gVal, GroupName = "BackdropGroup", Style = _segStyle };
+                grb.Checked += delegate
+                {
+                    if (_isLoadingUi) return;
+                    string style = (gVal == 1) ? "Mica" : (gVal == 2 ? "Solid" : "Acrylic");
+                    _config.BackdropStyle = style;
+                    _config.Save();
+                    ApplyBackdropStyle(style);
+                    ShowToast("Theme: " + style);
+                };
+                _backdropPills.Add(grb);
+                glassGrid.Children.Add(grb);
+            }
+            glassShell.Child = glassGrid;
+            sideFoot.Children.Add(glassShell);
 
-            StackPanel heroMid = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            StackPanel topLine = new StackPanel { Orientation = Orientation.Horizontal };
-            _txtPercent = new TextBlock { Text = "--%", FontSize = 27, FontWeight = FontWeights.Bold, Foreground = TextMain, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 9, 0) };
-            _txtPowerSource = new TextBlock { Text = "Checking...", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = TextMain, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) };
-            topLine.Children.Add(_txtPercent);
-            topLine.Children.Add(_txtPowerSource);
-            heroMid.Children.Add(topLine);
+            Grid.SetRow(sideFoot, 2);
+            sideGrid.Children.Add(sideFoot);
+            sidebar.Child = sideGrid;
+            mainGrid.Children.Add(sidebar);
 
-            _txtSubTelemetry = new TextBlock { Text = "Reading kernel battery telemetry...", FontSize = 11, Foreground = TextSub, Margin = new Thickness(0, 1, 0, 0) };
-            heroMid.Children.Add(_txtSubTelemetry);
-            Grid.SetColumn(heroMid, 1);
-            heroTop.Children.Add(heroMid);
+            // RIGHT CONTENT STAGE
+            Grid rightStage = new Grid();
+            rightStage.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) }); // Custom Glass Titlebar
+            rightStage.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Page host
 
-            StackPanel rightControls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            _statusPill = new Border { Background = PillGreenBg, CornerRadius = new CornerRadius(11), Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center };
-            _txtStatusPill = new TextBlock { Text = "Active", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = AccentGreen };
-            _statusPill.Child = _txtStatusPill;
+            // Custom Frameless Glass Top Bar
+            Grid topBar = new Grid { Margin = new Thickness(20, 8, 12, 4) };
+            topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            StackPanel titleBlock = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            _pageTitle = new TextBlock { Text = "Overview", FontSize = 16.5, FontWeight = FontWeights.Bold, Foreground = Theme.TextMain };
+            _pageSubtitle = new TextBlock { Text = "Live power telemetry & quick controls", FontSize = 11, Foreground = Theme.TextSub };
+            titleBlock.Children.Add(_pageTitle);
+            titleBlock.Children.Add(_pageSubtitle);
+            topBar.Children.Add(titleBlock);
+
+            _txtToast = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.Medium, Foreground = Theme.AccentCyan, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+            Grid.SetColumn(_txtToast, 1);
+            topBar.Children.Add(_txtToast);
+
+            // Minimalist Window Caption Buttons
+            StackPanel capBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+            Style capNormal = Theme.CreateTitleBarButtonStyle(false);
+            Style capClose = Theme.CreateTitleBarButtonStyle(true);
+
+            Button btnMin = new Button { Style = capNormal, ToolTip = "Minimize", Content = Theme.MakeIcon(Theme.IconMinimize, Theme.TextSub, 12) };
+            WindowChrome.SetIsHitTestVisibleInChrome(btnMin, true);
+            btnMin.Click += delegate { WindowState = WindowState.Minimized; };
+
+            Button btnTray = new Button { Style = capNormal, ToolTip = "Hide to System Tray", Content = Theme.MakeIcon(Theme.IconTrayDown, Theme.TextSub, 13) };
+            WindowChrome.SetIsHitTestVisibleInChrome(btnTray, true);
+            btnTray.Click += delegate { Visibility = Visibility.Hidden; ShowInTaskbar = false; };
+
+            Button btnClose = new Button { Style = capClose, ToolTip = "Hide to Tray (Right-click tray to exit)", Content = Theme.MakeIcon(Theme.IconClose, Theme.TextSub, 12) };
+            WindowChrome.SetIsHitTestVisibleInChrome(btnClose, true);
+            btnClose.Click += delegate { Close(); };
+
+            capBtns.Children.Add(btnMin);
+            capBtns.Children.Add(btnTray);
+            capBtns.Children.Add(btnClose);
+            Grid.SetColumn(capBtns, 2);
+            topBar.Children.Add(capBtns);
+            rightStage.Children.Add(topBar);
+
+            // Content Pages Host
+            Grid pageHost = new Grid { Margin = new Thickness(20, 6, 20, 16) };
+            _pages[0] = BuildOverviewPage();
+            _pages[1] = BuildAutomationPage();
+            _pages[2] = BuildPowerControlsPage();
+            _pages[3] = BuildHealthPage();
+            _pages[4] = BuildHistoryPage();
+
+            for (int i = 0; i < 5; i++)
+            {
+                _pages[i].Visibility = (i == 0) ? Visibility.Visible : Visibility.Collapsed;
+                pageHost.Children.Add(_pages[i]);
+            }
+            Grid.SetRow(pageHost, 1);
+            rightStage.Children.Add(pageHost);
+
+            Grid.SetColumn(rightStage, 1);
+            mainGrid.Children.Add(rightStage);
+            _shellRoot.Child = mainGrid;
+            Content = _shellRoot;
+        }
+
+        // ==================== PAGE 0: OVERVIEW ====================
+        private UIElement BuildOverviewPage()
+        {
+            StackPanel root = new StackPanel();
+
+            // Hero Battery Gauge Card
+            Grid hero = new Grid();
+            hero.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            hero.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            hero.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            _ringGauge = new BatteryRingGauge(112);
+            _ringGauge.Margin = new Thickness(2, 0, 18, 0);
+            hero.Children.Add(_ringGauge);
+
+            StackPanel mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            _ovHeadline = new TextBlock { Text = "Plugged In", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Theme.TextMain };
+            _ovMetrics = new TextBlock { Text = "Reading hardware telemetry...", FontSize = 12, Foreground = Theme.TextSub, Margin = new Thickness(0, 4, 0, 10), TextWrapping = TextWrapping.Wrap };
+
+            StackPanel statusLine = new StackPanel { Orientation = Orientation.Horizontal };
+            _ovStatusPill = new Border { Background = Theme.PillGreenBg, CornerRadius = new CornerRadius(11), Padding = new Thickness(10, 4, 10, 4) };
+            StackPanel spInner = new StackPanel { Orientation = Orientation.Horizontal };
+            _ovStatusDot = new Ellipse { Width = 7, Height = 7, Fill = Theme.AccentGreen, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+            _ovStatusText = new TextBlock { Text = "Keeping Awake", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Theme.AccentGreen };
+            spInner.Children.Add(_ovStatusDot);
+            spInner.Children.Add(_ovStatusText);
+            _ovStatusPill.Child = spInner;
 
             _btnCancelSleep = new Button { Content = "Cancel Sleep", Style = _dangerBtnStyle, Visibility = Visibility.Collapsed };
             _btnCancelSleep.Click += delegate
@@ -758,557 +612,714 @@ namespace PowerGuard
                 _testSleepCountdown = -1;
                 _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(30, _config.PostWakeCooldownSeconds));
                 _btnCancelSleep.Visibility = Visibility.Collapsed;
-                _statusPill.Visibility = Visibility.Visible;
-                AppLogger.Log("Monitor", "Sleep cancelled by user.", _config.EnableLogging);
+                _ovStatusPill.Visibility = Visibility.Visible;
+                AppLogger.Log("Monitor", "Auto-sleep cancelled by user.", _config.EnableLogging);
                 ShowToast("Sleep cancelled");
                 EvaluatePowerState(false);
                 SyncCountdownTimerState();
             };
+            statusLine.Children.Add(_ovStatusPill);
+            statusLine.Children.Add(_btnCancelSleep);
 
-            rightControls.Children.Add(_statusPill);
-            rightControls.Children.Add(_btnCancelSleep);
-            Grid.SetColumn(rightControls, 2);
-            heroTop.Children.Add(rightControls);
-            heroStack.Children.Add(heroTop);
+            mid.Children.Add(_ovHeadline);
+            mid.Children.Add(_ovMetrics);
+            mid.Children.Add(statusLine);
+            Grid.SetColumn(mid, 1);
+            hero.Children.Add(mid);
+            root.Children.Add(MakeGlassCard(hero, new Thickness(16, 13, 16, 13), new Thickness(0, 0, 0, 10)));
 
-            _batteryTrack = new Grid { Height = 6, Margin = new Thickness(0, 10, 0, 0) };
-            _batteryTrack.SizeChanged += delegate { UpdateBatteryBarVisuals(PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent)); };
-            _batteryTrack.Children.Add(new Border { Background = BgInset, CornerRadius = new CornerRadius(3) });
-            _batteryFill = new Border { Background = AccentGreen, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-            _batteryTrack.Children.Add(_batteryFill);
-            _thresholdMarker = new Border { Width = 2, Height = 10, Background = TextMain, Opacity = 0.75, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-            _batteryTrack.Children.Add(_thresholdMarker);
-            heroStack.Children.Add(_batteryTrack);
+            // Windows 11 Power Mode Bar (Efficiency | Balanced | Performance)
+            Grid modeBar = new Grid();
+            modeBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            modeBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            heroCard.Child = heroStack;
-            Grid.SetRow(heroCard, 1);
-            rootGrid.Children.Add(heroCard);
+            StackPanel modeLbl = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            modeLbl.Children.Add(MakeIconBadge(Theme.IconGauge, Theme.AccentCyan, Theme.PillBlueBg, 30));
+            StackPanel modeTxt = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            modeTxt.Children.Add(new TextBlock { Text = "Windows 11 Power Mode", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain });
+            modeTxt.Children.Add(new TextBlock { Text = "Instant kernel power overlay profile", FontSize = 10.8, Foreground = Theme.TextSub });
+            modeLbl.Children.Add(modeTxt);
+            modeBar.Children.Add(modeLbl);
 
-            // 3. BODY HOST
-            Grid bodyHost = new Grid();
-            Grid.SetRow(bodyHost, 2);
-            rootGrid.Children.Add(bodyHost);
-
-            _controlsView = BuildControlsTab();
-            _healthView = BuildHealthTab();
-            _activityView = BuildActivityTab();
-            _healthView.Visibility = Visibility.Collapsed;
-            _activityView.Visibility = Visibility.Collapsed;
-
-            bodyHost.Children.Add(_controlsView);
-            bodyHost.Children.Add(_healthView);
-            bodyHost.Children.Add(_activityView);
-
-            // 4. FOOTER BAR
-            Grid footer = new Grid { Margin = new Thickness(2, 2, 2, 0) };
-            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            _txtToast = new TextBlock { FontSize = 11.5, Foreground = AccentBlue, VerticalAlignment = VerticalAlignment.Center };
-            footer.Children.Add(_txtToast);
-
-            StackPanel footerBtns = new StackPanel { Orientation = Orientation.Horizontal };
-            _btnSnooze = new Button { Content = "Snooze 1h", Style = _ghostBtnStyle, Margin = new Thickness(0, 0, 8, 0) };
-            _btnSnooze.Click += delegate
-            {
-                if (DateTime.Now < _snoozeUntil)
+            FrameworkElement modePicker = MakeIconSegmented("PowerModeGroup",
+                new string[] { "Efficiency", "Balanced", "Performance" },
+                new string[] { Theme.IconLeaf, Theme.IconGauge, Theme.IconRocket },
+                new int[] { 0, 1, 2 }, _powerModePills, delegate(int mode)
                 {
-                    SetSnoozeMinutes(0);
-                }
-                else
-                {
-                    SetSnoozeMinutes(60);
-                }
-            };
-            Button btnTray = new Button { Content = "Minimize to Tray", Style = _ghostBtnStyle, Margin = new Thickness(0, 0, 8, 0) };
-            btnTray.Click += delegate { Visibility = Visibility.Hidden; ShowInTaskbar = false; };
-            Button btnExit = new Button { Content = "Exit", Style = _ghostBtnStyle };
-            btnExit.Click += delegate { ExitApplication(); };
+                    if (_isLoadingUi) return;
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        bool ok = PowerEngine.SetWindowsPowerMode(mode);
+                        string name = (mode == 0) ? "Best Power Efficiency" : (mode == 2 ? "Best Performance" : "Balanced");
+                        AppLogger.Log("Power", "Windows Power Mode -> " + name + ".", _config.EnableLogging);
+                        Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? ("Mode: " + name) : "Mode change failed"); }));
+                    });
+                });
+            Grid.SetColumn(modePicker, 1);
+            modeBar.Children.Add(modePicker);
+            root.Children.Add(MakeGlassCard(modeBar, new Thickness(14, 10, 14, 10), new Thickness(0, 0, 0, 10)));
 
-            footerBtns.Children.Add(_btnSnooze);
-            footerBtns.Children.Add(btnTray);
-            footerBtns.Children.Add(btnExit);
-            Grid.SetColumn(footerBtns, 1);
-            footer.Children.Add(footerBtns);
+            // 2x2 Quick Bento Toggle Grid
+            Grid bento = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            bento.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bento.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            bento.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bento.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            bento.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
+            bento.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            Grid.SetRow(footer, 3);
-            rootGrid.Children.Add(footer);
-        }
+            _ovChkAutoSleep = new CheckBox { Style = _toggleStyle };
+            _ovChkAutoSleep.Click += delegate { ToggleAutoSleep(_ovChkAutoSleep.IsChecked == true); };
+            Border t1 = MakeBentoToggle(Theme.IconMoon, Theme.AccentCyan, Theme.PillBlueBg, "Auto-Sleep", "Unplugged <= 30%", out _ovSubAutoSleep, _ovChkAutoSleep);
+            bento.Children.Add(t1);
 
-        private UIElement BuildControlsTab()
-        {
-            StackPanel stack = new StackPanel();
+            _ovChkAutoWake = new CheckBox { Style = _toggleStyle };
+            _ovChkAutoWake.Click += delegate { ToggleAutoWake(_ovChkAutoWake.IsChecked == true); };
+            Border t2 = MakeBentoToggle(Theme.IconSun, Theme.AccentAmber, Theme.PillAmberBg, "Wake on AC", "Event 105 Armed", out _ovSubAutoWake, _ovChkAutoWake);
+            Grid.SetColumn(t2, 2); bento.Children.Add(t2);
 
-            // Card A: Auto-Sleep
-            StackPanel sleepCard = new StackPanel();
-            _chkAutoSleep = new CheckBox { Style = _toggleStyle };
-            _chkAutoSleep.Click += delegate
+            _ovChkKeepAwake = new CheckBox { Style = _toggleStyle };
+            _ovChkKeepAwake.Click += delegate { ToggleKeepAwake(_ovChkKeepAwake.IsChecked == true); };
+            Border t3 = MakeBentoToggle(Theme.IconBolt, Theme.AccentGreen, Theme.PillGreenBg, "Keep Awake on AC", "Screen + CPU", out _ovSubKeepAwake, _ovChkKeepAwake);
+            Grid.SetRow(t3, 2); bento.Children.Add(t3);
+
+            _ovChkPassword = new CheckBox { Style = _toggleStyle };
+            _ovChkPassword.Click += delegate { ToggleWakePassword(_ovChkPassword.IsChecked == true); };
+            Border t4 = MakeBentoToggle(Theme.IconLock, Theme.AccentIndigo, Theme.PillNeutralBg, "Wake Password", "Auto-Unlock", out _ovSubPassword, _ovChkPassword);
+            Grid.SetRow(t4, 2); Grid.SetColumn(t4, 2); bento.Children.Add(t4);
+            root.Children.Add(bento);
+
+            // Quick Power Actions Strip (Icons + Text)
+            Grid actions = new Grid();
+            for (int i = 0; i < 5; i++) actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            Button bSleep = MakeActionPill(Theme.IconMoon, "Sleep Now", new Thickness(0, 0, 6, 0));
+            bSleep.Click += delegate
             {
-                if (_isLoadingUi) return;
-                _config.AutoSleepEnabled = (_chkAutoSleep.IsChecked == true);
-                _graceCountdown = -1;
-                _snoozeUntil = DateTime.MinValue;
-                _config.Save();
-                UpdateSleepSubState();
-                AppLogger.Log("Config", "Auto-Sleep " + (_config.AutoSleepEnabled ? "enabled" : "disabled") + ".", _config.EnableLogging);
-                ShowToast(_config.AutoSleepEnabled ? "Auto-Sleep enabled" : "Auto-Sleep paused");
-                EvaluatePowerState(false);
+                BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                AppLogger.Log("Power", "Manual Modern Standby Sleep triggered from Overview.", _config.EnableLogging);
+                _keepAwakeActive = false;
+                _inModernStandbySleep = PowerEngine.TriggerSleep(new WindowInteropHelper(this).Handle, s.Percent);
+                _sleepStartInputTick = PowerEngine.GetLastInputTick();
                 SyncCountdownTimerState();
             };
-            sleepCard.Children.Add(MakeSettingRow("Auto-Sleep on Low Battery", "Enter Modern Standby when unplugged at threshold", _chkAutoSleep));
 
-            StackPanel sleepSub = new StackPanel();
-            _sleepSubPanel = sleepSub;
-            sleepSub.Children.Add(MakeDivider());
+            _ovBtnSnooze = MakeActionPill(Theme.IconClock, "Snooze 1h", new Thickness(3, 0, 3, 0));
+            _ovBtnSnooze.Click += delegate { SetSnoozeMinutes(DateTime.Now < _snoozeUntil ? 0 : 60); };
 
-            Grid threshTop = new Grid { Margin = new Thickness(0, 1, 0, 1) };
-            threshTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            threshTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            threshTop.Children.Add(new TextBlock { Text = "Battery Sleep Threshold", FontSize = 12.5, Foreground = TextMain, VerticalAlignment = VerticalAlignment.Center });
+            Button bLock = MakeActionPill(Theme.IconLock, "Lock PC", new Thickness(3, 0, 3, 0));
+            bLock.Click += delegate { PowerEngine.LockWorkStation(); };
 
-            Border threshBadge = new Border { Background = PillBlueBg, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2) };
-            _txtThresholdPill = new TextBlock { Text = "30%", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = AccentBlue };
-            threshBadge.Child = _txtThresholdPill;
-            Grid.SetColumn(threshBadge, 1);
-            threshTop.Children.Add(threshBadge);
-            sleepSub.Children.Add(threshTop);
+            Button bScreen = MakeActionPill(Theme.IconMonitor, "Screen Off", new Thickness(3, 0, 3, 0));
+            bScreen.Click += delegate { PowerEngine.TurnScreenOff(new WindowInteropHelper(this).Handle); };
 
-            _sldThreshold = new Slider { Minimum = 5, Maximum = 95, TickFrequency = 1, IsSnapToTickEnabled = true, Style = _sliderStyle, Margin = new Thickness(0, 1, 0, 4) };
-            _sldThreshold.ValueChanged += delegate
+            Button bReport = MakeActionPill(Theme.IconReport, "Bat. Report", new Thickness(6, 0, 0, 0));
+            bReport.Click += delegate { GenerateBatteryReportAsync(); };
+
+            actions.Children.Add(bSleep);
+            Grid.SetColumn(_ovBtnSnooze, 1); actions.Children.Add(_ovBtnSnooze);
+            Grid.SetColumn(bLock, 2); actions.Children.Add(bLock);
+            Grid.SetColumn(bScreen, 3); actions.Children.Add(bScreen);
+            Grid.SetColumn(bReport, 4); actions.Children.Add(bReport);
+            root.Children.Add(actions);
+
+            return root;
+        }
+
+        // ==================== PAGE 1: AUTOMATION ====================
+        private UIElement BuildAutomationPage()
+        {
+            StackPanel root = new StackPanel();
+
+            // Card 1: Auto-Sleep Rules
+            StackPanel s1 = new StackPanel();
+            _auChkAutoSleep = new CheckBox { Style = _toggleStyle };
+            _auChkAutoSleep.Click += delegate { ToggleAutoSleep(_auChkAutoSleep.IsChecked == true); };
+            s1.Children.Add(MakeIconRow(Theme.IconMoon, Theme.AccentCyan, "Auto-Sleep on Low Battery", "Enter Modern Standby (S0) when unplugged at threshold", _auChkAutoSleep));
+
+            StackPanel sub = new StackPanel();
+            _auSleepSub = sub;
+            sub.Children.Add(MakeDivider());
+
+            Grid thRow = new Grid { Margin = new Thickness(0, 2, 0, 1) };
+            thRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            thRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            thRow.Children.Add(new TextBlock { Text = "Battery Sleep Threshold", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain });
+            Border thBadge = new Border { Background = Theme.PillBlueBg, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2) };
+            _auTxtThreshold = new TextBlock { Text = "30%", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Theme.AccentCyan };
+            thBadge.Child = _auTxtThreshold;
+            Grid.SetColumn(thBadge, 1);
+            thRow.Children.Add(thBadge);
+            sub.Children.Add(thRow);
+
+            _auSldThreshold = new Slider { Minimum = 5, Maximum = 95, TickFrequency = 1, IsSnapToTickEnabled = true, Style = _sliderStyle, Margin = new Thickness(0, 2, 0, 6) };
+            _auSldThreshold.ValueChanged += delegate
             {
-                int val = (int)Math.Round(_sldThreshold.Value);
-                _txtThresholdPill.Text = val + "%";
-                UpdateThresholdMarker(val);
+                int val = (int)Math.Round(_auSldThreshold.Value);
+                _auTxtThreshold.Text = val + "%";
+                _ovSubAutoSleep.Text = _config.AutoSleepEnabled ? ("Unplugged <= " + val + "%") : "Paused";
                 if (_isLoadingUi) return;
                 _config.BatteryThresholdPercent = val;
                 _sliderSaveTimer.Stop();
                 _sliderSaveTimer.Start();
-            };
-            sleepSub.Children.Add(_sldThreshold);
-
-            FrameworkElement graceSelector = MakeSegmentedControl("GraceGroup", new string[] { "5s", "10s", "15s", "30s" }, new int[] { 5, 10, 15, 30 }, _gracePills, delegate(int val)
-            {
-                if (_isLoadingUi) return;
-                _config.GracePeriodSeconds = val;
-                _config.Save();
-                AppLogger.Log("Config", "Grace delay set to " + val + "s.", _config.EnableLogging);
-                ShowToast("Grace delay: " + val + "s");
-            });
-            sleepSub.Children.Add(MakeSettingRow("Flicker Grace Delay", "Ignore brief unplugs before sleeping", graceSelector));
-            sleepCard.Children.Add(sleepSub);
-            stack.Children.Add(MakeCard(sleepCard));
-
-            // Card B: Wake & Keep-Awake
-            StackPanel wakeCard = new StackPanel();
-            _chkAutoWake = new CheckBox { Style = _toggleStyle };
-            _chkAutoWake.Click += delegate
-            {
-                if (_isLoadingUi) return;
-                bool enable = (_chkAutoWake.IsChecked == true);
-                _config.AutoWakeEnabled = enable;
-                _config.Save();
-                _chkOnlyWakeIfScript.IsEnabled = enable;
-                ShowToast("Updating wake task...");
-                string exePath = Process.GetCurrentProcess().MainModule.FileName;
-                ThreadPool.QueueUserWorkItem(delegate
-                {
-                    bool ok = PowerEngine.SetWakeOnACTask(enable, exePath);
-                    AppLogger.Log("Config", "Auto-Wake on AC " + (enable ? "enabled" : "disabled") + (ok ? "." : " (failed)."), _config.EnableLogging);
-                    Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? ("Auto-Wake " + (enable ? "ON" : "OFF")) : "Task update failed"); }));
-                });
-            };
-            wakeCard.Children.Add(MakeSettingRow("Auto-Wake When Charger Reconnects", "Wake from Modern Standby on AC power return", _chkAutoWake));
-            wakeCard.Children.Add(MakeDivider());
-
-            _chkOnlyWakeIfScript = new CheckBox { Style = _toggleStyle };
-            _chkOnlyWakeIfScript.Click += delegate
-            {
-                if (_isLoadingUi) return;
-                _config.OnlyWakeIfSleptByScript = (_chkOnlyWakeIfScript.IsChecked == true);
-                _config.Save();
-                ShowToast(_config.OnlyWakeIfSleptByScript ? "Wake only after auto-sleep" : "Wake on any AC reconnect");
-            };
-            wakeCard.Children.Add(MakeSettingRow("Only Wake After Auto-Sleep", "Skip auto-wake if you slept manually", _chkOnlyWakeIfScript));
-            wakeCard.Children.Add(MakeDivider());
-
-            _chkKeepAwakeAC = new CheckBox { Style = _toggleStyle };
-            _chkKeepAwakeAC.Click += delegate
-            {
-                if (_isLoadingUi) return;
-                _config.KeepAwakeOnAC = (_chkKeepAwakeAC.IsChecked == true);
-                _config.Save();
-                UpdateKeepModeState();
-                AppLogger.Log("Config", "Keep Awake on AC " + (_config.KeepAwakeOnAC ? "enabled" : "disabled") + ".", _config.EnableLogging);
-                ShowToast(_config.KeepAwakeOnAC ? "Keep-Awake on AC: ON" : "Keep-Awake on AC: OFF");
                 EvaluatePowerState(false);
             };
-            wakeCard.Children.Add(MakeSettingRow("Keep Awake While Plugged In", "Hold kernel PowerRequest so apps never pause on AC", _chkKeepAwakeAC));
+            sub.Children.Add(_auSldThreshold);
 
-            FrameworkElement keepModeSelector = MakeSegmentedControl("KeepModeGroup", new string[] { "Screen + CPU", "Background" }, new int[] { 0, 1 }, _keepModePills, delegate(int modeIdx)
+            FrameworkElement graceSeg = MakeSegmented("AuGrace", new string[] { "5s", "10s", "15s", "30s" }, new int[] { 5, 10, 15, 30 }, _auGracePills, delegate(int v)
             {
                 if (_isLoadingUi) return;
-                _config.KeepAwakeMode = (modeIdx == 1) ? "Execution" : "Display";
+                _config.GracePeriodSeconds = v; _config.Save(); ShowToast("Grace delay: " + v + "s");
+            });
+            sub.Children.Add(MakeSimpleRow("Flicker Grace Delay", "Ignore brief unplugs before sleeping", graceSeg));
+
+            FrameworkElement coolSeg = MakeSegmented("AuCool", new string[] { "30s", "60s", "2m", "5m" }, new int[] { 30, 60, 120, 300 }, _auCooldownPills, delegate(int v)
+            {
+                if (_isLoadingUi) return;
+                _config.PostWakeCooldownSeconds = v; _config.Save(); ShowToast("Cooldown: " + v + "s");
+            });
+            sub.Children.Add(MakeSimpleRow("Post-Wake Cooldown", "Pause auto-sleep briefly after waking", coolSeg));
+
+            _auChkNotify = new CheckBox { Style = _toggleStyle };
+            _auChkNotify.Click += delegate
+            {
+                if (_isLoadingUi) return;
+                _config.NotifyBeforeSleep = (_auChkNotify.IsChecked == true);
                 _config.Save();
-                AppLogger.Log("Config", "Keep-Awake mode set to " + _config.KeepAwakeMode + ".", _config.EnableLogging);
-                ShowToast(modeIdx == 1 ? "Background execution mode" : "Full screen + CPU mode");
+                ShowToast(_config.NotifyBeforeSleep ? "Pre-sleep alerts ON" : "Pre-sleep alerts OFF");
+            };
+            sub.Children.Add(MakeSimpleRow("Pre-Sleep Tray Alert", "Show cancelable warning before sleeping when hidden", _auChkNotify));
+            s1.Children.Add(sub);
+            root.Children.Add(MakeGlassCard(s1, new Thickness(15, 11, 15, 11), new Thickness(0, 0, 0, 10)));
+
+            // Card 2: Wake & Keep-Awake
+            StackPanel s2 = new StackPanel();
+            _auChkAutoWake = new CheckBox { Style = _toggleStyle };
+            _auChkAutoWake.Click += delegate { ToggleAutoWake(_auChkAutoWake.IsChecked == true); };
+            s2.Children.Add(MakeIconRow(Theme.IconSun, Theme.AccentAmber, "Auto-Wake When Charger Reconnects", "Wakes Modern Standby on Kernel-Power Event 105", _auChkAutoWake));
+            s2.Children.Add(MakeDivider());
+
+            _auChkOnlyAutoSleep = new CheckBox { Style = _toggleStyle };
+            _auChkOnlyAutoSleep.Click += delegate
+            {
+                if (_isLoadingUi) return;
+                _config.OnlyWakeIfSleptByScript = (_auChkOnlyAutoSleep.IsChecked == true);
+                _config.Save();
+                ShowToast(_config.OnlyWakeIfSleptByScript ? "Only wake after auto-sleep" : "Wake on any AC reconnect");
+            };
+            s2.Children.Add(MakeSimpleRow("Only Wake After Auto-Sleep", "Ignore AC reconnect if you manually slept the laptop", _auChkOnlyAutoSleep));
+            s2.Children.Add(MakeDivider());
+
+            _auChkKeepAwake = new CheckBox { Style = _toggleStyle };
+            _auChkKeepAwake.Click += delegate { ToggleKeepAwake(_auChkKeepAwake.IsChecked == true); };
+            s2.Children.Add(MakeIconRow(Theme.IconBolt, Theme.AccentGreen, "Keep Awake While Plugged In", "Holds named kernel PowerRequest so apps continue", _auChkKeepAwake));
+
+            FrameworkElement kmSeg = MakeSegmented("AuKeepMode", new string[] { "Screen + CPU", "Background" }, new int[] { 0, 1 }, _auKeepModePills, delegate(int v)
+            {
+                if (_isLoadingUi) return;
+                _config.KeepAwakeMode = (v == 1) ? "Execution" : "Display";
+                _config.Save();
+                ShowToast(v == 1 ? "Background execution mode" : "Screen + CPU mode");
                 EvaluatePowerState(false);
             });
-            _keepModeRow = MakeSettingRow("Keep-Awake Mode", "Screen + CPU blocks standby; Background lets screen dim", keepModeSelector);
-            ((Grid)_keepModeRow).Margin = new Thickness(0, 6, 0, 1);
-            wakeCard.Children.Add(_keepModeRow);
-            stack.Children.Add(MakeCard(wakeCard));
+            _auKeepModeRow = MakeSimpleRow("Keep-Awake Mode", "Screen + CPU blocks standby; Background lets screen dim", kmSeg);
+            s2.Children.Add(_auKeepModeRow);
+            root.Children.Add(MakeGlassCard(s2, new Thickness(15, 11, 15, 11), new Thickness(0, 0, 0, 10)));
 
-            // Card C: Windows Power & Security
-            StackPanel winCard = new StackPanel();
-            _chkRequirePassword = new CheckBox { Style = _toggleStyle };
-            _chkRequirePassword.Click += delegate
+            // Card 3: Post-Wake Hook Command
+            Grid hookGrid = new Grid();
+            hookGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            hookGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            StackPanel hookHdr = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
+            hookHdr.Children.Add(Theme.MakeIcon(Theme.IconTerminal, Theme.AccentCyan, 14));
+            hookHdr.Children.Add(new TextBlock { Text = "Post-Wake Command Hook (Optional)", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain, Margin = new Thickness(8, 0, 0, 0) });
+            hookGrid.Children.Add(hookHdr);
+
+            Grid inputRow = new Grid();
+            inputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            inputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _auTxtPostWakeCmd = new TextBox
             {
-                if (_isLoadingUi) return;
-                bool desired = (_chkRequirePassword.IsChecked == true);
-                _chkRequirePassword.IsEnabled = false;
-                ShowToast("Updating Windows wake lock...");
-                ThreadPool.QueueUserWorkItem(delegate
-                {
-                    string err;
-                    bool ok = PowerEngine.SetRequirePasswordOnWake(desired, out err);
-                    bool actual = PowerEngine.GetRequirePasswordOnWake();
-                    Dispatcher.BeginInvoke(new Action(delegate
-                    {
-                        _isLoadingUi = true;
-                        _chkRequirePassword.IsChecked = actual;
-                        _isLoadingUi = false;
-                        _chkRequirePassword.IsEnabled = true;
-                        if (ok)
-                        {
-                            AppLogger.Log("Windows", "Require password on wakeup: " + (actual ? "YES" : "NO") + ".", _config.EnableLogging);
-                            ShowToast("Password on wake: " + (actual ? "YES" : "NO"));
-                        }
-                        else
-                        {
-                            ShowToast(err ?? "Permission cancelled");
-                        }
-                    }));
-                });
+                Background = Theme.InsetGlass,
+                Foreground = Theme.TextMain,
+                CaretBrush = Theme.AccentCyan,
+                BorderBrush = Theme.DividerGlass,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(9, 6, 9, 6),
+                FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 0, 8, 0)
             };
-            winCard.Children.Add(MakeSettingRow("Require Password on Wakeup", "Updates CONSOLELOCK + Modern Standby DelayLock", _chkRequirePassword));
-            winCard.Children.Add(MakeDivider());
+            inputRow.Children.Add(_auTxtPostWakeCmd);
 
-            FrameworkElement hibSelector = MakeSegmentedControl("HibGroup", new string[] { "Never", "15m", "30m", "1h", "2h" }, new int[] { 0, 15, 30, 60, 120 }, _hibernatePills, delegate(int mins)
+            Button btnSaveHook = new Button { Content = "Save Hook", Style = _glassBtnStyle };
+            btnSaveHook.Click += delegate
+            {
+                _config.PostWakeCommand = (_auTxtPostWakeCmd.Text ?? string.Empty).Trim();
+                _config.Save();
+                AppLogger.Log("Config", string.IsNullOrEmpty(_config.PostWakeCommand) ? "Post-wake command cleared." : ("Post-wake command saved: " + _config.PostWakeCommand), _config.EnableLogging);
+                ShowToast("Post-wake hook saved");
+            };
+            Grid.SetColumn(btnSaveHook, 1);
+            inputRow.Children.Add(btnSaveHook);
+            Grid.SetRow(inputRow, 1);
+            hookGrid.Children.Add(inputRow);
+            root.Children.Add(MakeGlassCard(hookGrid, new Thickness(15, 10, 15, 11), new Thickness(0)));
+
+            return WrapInSmoothScroll(root);
+        }
+
+        // ==================== PAGE 2: POWER CONTROLS ====================
+        private UIElement BuildPowerControlsPage()
+        {
+            StackPanel root = new StackPanel();
+
+            // Scope Switcher: On Battery (DC) vs Plugged In (AC)
+            Grid scopeBar = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            scopeBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            scopeBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            TextBlock scopeHint = new TextBlock { Text = "Configure Windows hardware buttons & timeouts separately for Battery and AC", FontSize = 11.5, Foreground = Theme.TextSub, VerticalAlignment = VerticalAlignment.Center };
+            scopeBar.Children.Add(scopeHint);
+
+            FrameworkElement scopeSeg = MakeIconSegmented("PcScope",
+                new string[] { "On Battery (DC)", "Plugged In (AC)" },
+                new string[] { Theme.IconMoon, Theme.IconBolt },
+                new int[] { 0, 1 }, _pcScopePills, delegate(int v)
+                {
+                    _powerControlsShowAc = (v == 1);
+                    SyncPowerControlsScopeToUi();
+                });
+            Grid.SetColumn(scopeSeg, 1);
+            scopeBar.Children.Add(scopeSeg);
+            root.Children.Add(scopeBar);
+
+            // Card 1: Physical Buttons & Lid
+            StackPanel bCard = new StackPanel();
+            FrameworkElement lidSeg = MakeSegmented("PcLid", new string[] { "Nothing", "Sleep", "Hibernate", "Shut down" }, new int[] { 0, 1, 2, 3 }, _pcLidPills, delegate(int v)
             {
                 if (_isLoadingUi) return;
-                string lbl = (mins == 0) ? "Never" : (mins >= 60 ? (mins / 60) + "h" : mins + "m");
-                ShowToast("Setting battery hibernate: " + lbl + "...");
+                bool ac = _powerControlsShowAc;
+                if (ac) _winSettings.LidActionAc = v; else _winSettings.LidActionDc = v;
+                ApplyWinPowerAsync("SUB_BUTTONS", "LIDACTION", ac, v, "Lid action");
+            });
+            bCard.Children.Add(MakeIconRow(Theme.IconLaptop, Theme.AccentCyan, "Lid Close Action", "What happens when you close the laptop lid", lidSeg));
+            bCard.Children.Add(MakeDivider());
+
+            FrameworkElement pwrSeg = MakeSegmented("PcPwrBtn", new string[] { "Nothing", "Sleep", "Hibernate", "Shut down", "Screen Off" }, new int[] { 0, 1, 2, 3, 4 }, _pcPwrBtnPills, delegate(int v)
+            {
+                if (_isLoadingUi) return;
+                bool ac = _powerControlsShowAc;
+                if (ac) _winSettings.PowerButtonAc = v; else _winSettings.PowerButtonDc = v;
+                ApplyWinPowerAsync("SUB_BUTTONS", "PBUTTONACTION", ac, v, "Power button");
+            });
+            bCard.Children.Add(MakeIconRow(Theme.IconPower, Theme.AccentAmber, "Power Button Action", "Action when pressing the physical power button", pwrSeg));
+            root.Children.Add(MakeGlassCard(bCard, new Thickness(15, 11, 15, 11), new Thickness(0, 0, 0, 10)));
+
+            // Card 2: Timeouts (Display, Sleep, Hibernate/Unattended)
+            StackPanel tCard = new StackPanel();
+            FrameworkElement dispSeg = MakeSegmented("PcDisp", new string[] { "1m", "3m", "5m", "10m", "15m", "Never" }, new int[] { 1, 3, 5, 10, 15, 0 }, _pcDispPills, delegate(int mins)
+            {
+                if (_isLoadingUi) return;
+                bool ac = _powerControlsShowAc;
+                if (ac) _winSettings.DisplayTimeoutAcMin = mins; else _winSettings.DisplayTimeoutDcMin = mins;
+                ApplyWinPowerAsync("SUB_VIDEO", "VIDEOIDLE", ac, mins * 60, "Display timeout");
+            });
+            tCard.Children.Add(MakeIconRow(Theme.IconMonitor, Theme.AccentCyan, "Turn Off Display After", "Idle time before screen powers off", dispSeg));
+            tCard.Children.Add(MakeDivider());
+
+            FrameworkElement slpSeg = MakeSegmented("PcSleep", new string[] { "3m", "5m", "10m", "30m", "Never" }, new int[] { 3, 5, 10, 30, 0 }, _pcSleepPills, delegate(int mins)
+            {
+                if (_isLoadingUi) return;
+                bool ac = _powerControlsShowAc;
+                if (ac) _winSettings.SleepTimeoutAcMin = mins; else _winSettings.SleepTimeoutDcMin = mins;
+                ApplyWinPowerAsync("SUB_SLEEP", "STANDBYIDLE", ac, mins * 60, "Idle sleep");
+            });
+            tCard.Children.Add(MakeIconRow(Theme.IconMoon, Theme.AccentIndigo, "Idle Sleep After", "Idle time before Windows enters Standby", slpSeg));
+            tCard.Children.Add(MakeDivider());
+
+            // Scope-aware 3rd timeout row: Battery Hibernate (DC) vs AC Unattended Sleep (AC)
+            _pcHibDcControl = MakeSegmented("PcHibDc", new string[] { "Never", "15m", "30m", "1h", "2h" }, new int[] { 0, 15, 30, 60, 120 }, _pcHibDcPills, delegate(int mins)
+            {
+                if (_isLoadingUi) return;
+                _winSettings.HibernateTimeoutDcMin = mins;
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     bool ok = PowerEngine.SetBatteryHibernateMinutes(mins);
-                    AppLogger.Log("Windows", "Battery Hibernate-After set to " + lbl + ".", _config.EnableLogging);
-                    Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? ("Battery hibernate: " + lbl) : "Failed to update"); }));
+                    string lbl = (mins == 0) ? "Never" : (mins + "m");
+                    AppLogger.Log("Windows", "Battery Hibernate-After -> " + lbl + ".", _config.EnableLogging);
+                    Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? ("Hibernate DC: " + lbl) : "Failed"); }));
                 });
             });
-            winCard.Children.Add(MakeSettingRow("Battery Hibernate Timeout", "Never keeps Sleep wakeable (15% safety stays ON)", hibSelector));
-            winCard.Children.Add(MakeDivider());
-
-            _chkStartAtLogin = new CheckBox { Style = _toggleStyle };
-            _chkStartAtLogin.Click += delegate
+            _pcUnattendAcControl = MakeSegmented("PcUnattendAc", new string[] { "Never", "2m", "5m", "15m" }, new int[] { 0, 120, 300, 900 }, _pcUnattendAcPills, delegate(int secs)
             {
                 if (_isLoadingUi) return;
-                bool enable = (_chkStartAtLogin.IsChecked == true);
-                ShowToast("Updating startup task...");
-                string exePath = Process.GetCurrentProcess().MainModule.FileName;
+                _winSettings.AcUnattendedSleepSec = secs;
                 ThreadPool.QueueUserWorkItem(delegate
                 {
-                    bool ok = PowerEngine.SetStartupTask(enable, exePath);
-                    AppLogger.Log("Config", "Start at Windows login " + (enable ? "enabled" : "disabled") + ".", _config.EnableLogging);
-                    Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? ("Login startup " + (enable ? "ON" : "OFF")) : "Startup update failed"); }));
+                    bool ok = PowerEngine.SetAcUnattendedSleepSeconds(secs);
+                    string lbl = (secs == 0) ? "Never" : ((secs / 60) + "m");
+                    AppLogger.Log("Windows", "AC Unattended Sleep -> " + lbl + ".", _config.EnableLogging);
+                    Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? ("Unattended AC: " + lbl) : "Failed"); }));
                 });
-            };
-            winCard.Children.Add(MakeSettingRow("Launch at Windows Login", "Starts silently in tray via Task Scheduler COM", _chkStartAtLogin));
-            stack.Children.Add(MakeCard(winCard));
+            });
+            _pcExtraTimeoutHost = new StackPanel();
+            _pcExtraTimeoutHost.Children.Add(_pcHibDcControl);
+            _pcExtraTimeoutHost.Children.Add(_pcUnattendAcControl);
+            _pcUnattendAcControl.Visibility = Visibility.Collapsed;
 
-            return stack;
+            Grid extraRow = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            extraRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            extraRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            extraRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            extraRow.Children.Add(MakeIconBadge(Theme.IconClock, Theme.AccentGreen, Theme.PillGreenBg, 28));
+            StackPanel extTxt = new StackPanel { Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            _pcExtraTimeoutTitle = new TextBlock { Text = "Hibernate on Battery After", FontSize = 12.8, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain };
+            _pcExtraTimeoutSub = new TextBlock { Text = "Never keeps Sleep wakeable on AC (15% safety stays ON)", FontSize = 10.8, Foreground = Theme.TextSub };
+            extTxt.Children.Add(_pcExtraTimeoutTitle);
+            extTxt.Children.Add(_pcExtraTimeoutSub);
+            Grid.SetColumn(extTxt, 1); extraRow.Children.Add(extTxt);
+            _pcExtraTimeoutHost.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(_pcExtraTimeoutHost, 2); extraRow.Children.Add(_pcExtraTimeoutHost);
+            tCard.Children.Add(extraRow);
+            root.Children.Add(MakeGlassCard(tCard, new Thickness(15, 11, 15, 11), new Thickness(0, 0, 0, 10)));
+
+            // Card 3: Safety, Security & Startup
+            StackPanel pCard = new StackPanel();
+            FrameworkElement critSeg = MakeSegmented("PcCrit", new string[] { "5%", "10%", "15%", "20%" }, new int[] { 5, 10, 15, 20 }, _pcCritPctPills, delegate(int pct)
+            {
+                if (_isLoadingUi) return;
+                _winSettings.CriticalBatteryPercentDc = pct;
+                ApplyWinPowerAsync("SUB_BATTERY", "BATLEVELCRIT", false, pct, "Critical battery");
+            });
+            pCard.Children.Add(MakeIconRow(Theme.IconShield, Theme.AccentRose, "Critical Battery Safety Level", "Windows forces emergency Hibernate at this level", critSeg));
+            pCard.Children.Add(MakeDivider());
+
+            _pcChkPassword = new CheckBox { Style = _toggleStyle };
+            _pcChkPassword.Click += delegate { ToggleWakePassword(_pcChkPassword.IsChecked == true); };
+            pCard.Children.Add(MakeIconRow(Theme.IconLock, Theme.AccentIndigo, "Require Password on Wakeup (UAC)", "Syncs CONSOLELOCK + Modern Standby DelayLockInterval", _pcChkPassword));
+            pCard.Children.Add(MakeDivider());
+
+            _pcChkLogin = new CheckBox { Style = _toggleStyle };
+            _pcChkLogin.Click += delegate { ToggleStartAtLogin(_pcChkLogin.IsChecked == true); };
+            pCard.Children.Add(MakeIconRow(Theme.IconSpark, Theme.AccentCyan, "Launch PowerGuard at Login", "Runs silently in tray via native Task Scheduler COM", _pcChkLogin));
+            root.Children.Add(MakeGlassCard(pCard, new Thickness(15, 11, 15, 11), new Thickness(0)));
+
+            return WrapInSmoothScroll(root);
         }
 
-        private UIElement BuildHealthTab()
+        // ==================== PAGE 3: BATTERY & HEALTH ====================
+        private UIElement BuildHealthPage()
         {
-            StackPanel stack = new StackPanel();
+            StackPanel root = new StackPanel();
 
-            // Diagnostics Checklist Card
+            // 4 Hardware Telemetry Bento Cards (from direct kernel IOCTL!)
+            Grid hwGrid = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            for (int i = 0; i < 4; i++) hwGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            hwGrid.Children.Add(MakeKpiCard(Theme.IconShield, Theme.AccentGreen, "BATTERY HEALTH", "--%", "Probing IOCTL...", out _hlHealthVal, out _hlHealthSub, new Thickness(0, 0, 6, 0)));
+            Border c2 = MakeKpiCard(Theme.IconBolt, Theme.AccentCyan, "CAPACITY", "-- Wh", "Design -- Wh", out _hlCapVal, out _hlCapSub, new Thickness(3, 0, 3, 0));
+            Grid.SetColumn(c2, 1); hwGrid.Children.Add(c2);
+            Border c3 = MakeKpiCard(Theme.IconGauge, Theme.AccentAmber, "VOLTAGE & RATE", "-- V", "0.0 W", out _hlVoltVal, out _hlVoltSub, new Thickness(3, 0, 3, 0));
+            Grid.SetColumn(c3, 2); hwGrid.Children.Add(c3);
+            Border c4 = MakeKpiCard(Theme.IconLaptop, Theme.AccentIndigo, "SYSTEM & RAM", "Open", "0% idle CPU", out _hlSysVal, out _hlSysSub, new Thickness(6, 0, 0, 0));
+            Grid.SetColumn(c4, 3); hwGrid.Children.Add(c4);
+            root.Children.Add(hwGrid);
+
+            // 6-Point Wake-on-AC Diagnostics Card
             StackPanel diag = new StackPanel();
-            diag.Children.Add(new TextBlock { Text = "WAKE-ON-AC READINESS CHECKS", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = AccentBlue, Margin = new Thickness(0, 0, 0, 8) });
-            diag.Children.Add(MakeHealthRow("Modern Standby (S0 Low Power Idle)", "Kernel stays responsive to AC attach while sleeping", out _hModernStandbyPill, out _hModernStandby));
+            diag.Children.Add(new TextBlock { Text = "WAKE-ON-AC READINESS DIAGNOSTICS", FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Theme.AccentCyan, Margin = new Thickness(0, 0, 0, 8) });
+            diag.Children.Add(MakeDiagRow("Modern Standby (S0 Low Power Idle)", "Kernel ACPI EC stays awake to catch AC attach", out _chkPillModern, out _chkTxtModern));
             diag.Children.Add(MakeDivider());
-            diag.Children.Add(MakeHealthRow("Wake-on-AC Task (Kernel-Power 105)", "Scheduled Task with WakeToRun triggers PowerGuard --wake", out _hWakeTaskPill, out _hWakeTask));
+            diag.Children.Add(MakeDiagRow("Wake-on-AC Event Trigger (ID 105)", "Task Scheduler WakeToRun launches PowerGuard --wake", out _chkPillWake, out _chkTxtWake));
             diag.Children.Add(MakeDivider());
-            diag.Children.Add(MakeHealthRow("Battery Hibernate Timeout", "Must be Never so outages don't drop into un-wakeable S4", out _hHibernateDcPill, out _hHibernateDc));
+            diag.Children.Add(MakeDiagRow("Battery Hibernate Timeout", "Never keeps outages in wakeable Modern Standby", out _chkPillHib, out _chkTxtHib));
             diag.Children.Add(MakeDivider());
-            diag.Children.Add(MakeHealthRow("AC Unattended Sleep Timeout", "Must be Never so Windows won't re-sleep 2 min after wake", out _hUnattendedAcPill, out _hUnattendedAc));
+            diag.Children.Add(MakeDiagRow("AC Unattended Sleep Timeout", "Never stops Windows from re-sleeping 2m after wake", out _chkPillUnattend, out _chkTxtUnattend));
             diag.Children.Add(MakeDivider());
-            diag.Children.Add(MakeHealthRow("Named Kernel PowerRequest", "Modern PowerCreateRequest visible in powercfg /requests", out _hPowerReqPill, out _hPowerReq));
+            diag.Children.Add(MakeDiagRow("Named Kernel PowerRequest", "PowerCreateRequest keeps running apps active on AC", out _chkPillReq, out _chkTxtReq));
             diag.Children.Add(MakeDivider());
-            diag.Children.Add(MakeHealthRow("Wakeup Lock Policy", "CONSOLELOCK + Modern Standby DelayLockInterval sync", out _hLockPolicyPill, out _hLockPolicy));
-            stack.Children.Add(MakeCard(diag));
+            diag.Children.Add(MakeDiagRow("Wakeup Lock Policy", "CONSOLELOCK + Modern Standby DelayLockInterval", out _chkPillLock, out _chkTxtLock));
+            root.Children.Add(MakeGlassCard(diag, new Thickness(15, 11, 15, 11), new Thickness(0, 0, 0, 10)));
 
-            // Live Hardware Telemetry Grid
-            Grid telGrid = new Grid { Margin = new Thickness(0, 0, 0, 9) };
-            for (int i = 0; i < 4; i++) telGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            // Quick Actions Bar
+            Grid act = new Grid();
+            act.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            act.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            telGrid.Children.Add(MakeStatCard("CAPACITY", "-- Wh", out _telCapacity, new Thickness(0, 0, 6, 0)));
-            Border c2 = MakeStatCard("POWER RATE", "-- W", out _telWatts, new Thickness(3, 0, 3, 0));
-            Grid.SetColumn(c2, 1); telGrid.Children.Add(c2);
-            Border c3 = MakeStatCard("LID / SAVER", "Open · Off", out _telLidSaver, new Thickness(3, 0, 3, 0));
-            Grid.SetColumn(c3, 2); telGrid.Children.Add(c3);
-            Border c4 = MakeStatCard("APP RAM", "-- MB", out _telRam, new Thickness(6, 0, 0, 0));
-            Grid.SetColumn(c4, 3); telGrid.Children.Add(c4);
-            stack.Children.Add(telGrid);
+            StackPanel actL = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            actL.Children.Add(new TextBlock { Text = "Diagnostics & One-Click Repair", FontSize = 12.8, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain });
+            actL.Children.Add(new TextBlock { Text = "Repair power plan settings, test Modern Standby, or inspect full Windows battery report", FontSize = 10.8, Foreground = Theme.TextSub });
+            act.Children.Add(actL);
 
-            // Action Buttons Card
-            Grid actGrid = new Grid();
-            actGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            actGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            StackPanel actText = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-            actText.Children.Add(new TextBlock { Text = "Quick Diagnostics & Repair", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = TextMain });
-            actText.Children.Add(new TextBlock { Text = "Auto-fix Windows power settings or test Modern Standby", FontSize = 11, Foreground = TextSub, Margin = new Thickness(0, 1, 0, 0) });
-            actGrid.Children.Add(actText);
-
-            StackPanel actBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            Button btnFix = new Button { Content = "Optimize All", Style = _primaryBtnStyle, Margin = new Thickness(0, 0, 8, 0) };
-            btnFix.Click += delegate
+            StackPanel actR = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            Button btnOpt = new Button { Content = "Optimize All", Style = _primaryBtnStyle, Margin = new Thickness(0, 0, 8, 0) };
+            btnOpt.Click += delegate
             {
-                ShowToast("Optimizing Windows settings...");
-                string exePath = Process.GetCurrentProcess().MainModule.FileName;
+                ShowToast("Optimizing Windows power plan...");
+                string exe = Process.GetCurrentProcess().MainModule.FileName;
                 ThreadPool.QueueUserWorkItem(delegate
                 {
-                    bool ok = PowerEngine.OptimizeAllForWakeOnAC(exePath);
-                    AppLogger.Log("Health", "OptimizeAllForWakeOnAC executed (success=" + ok + ").", _config.EnableLogging);
+                    bool ok = PowerEngine.OptimizeAllForWakeOnAC(exe);
+                    AppLogger.Log("Health", "OptimizeAll executed (ok=" + ok + ").", _config.EnableLogging);
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        SyncNativePowerSettingsToUi();
-                        RefreshTaskStatesAsync();
-                        RefreshHealthViewAsync();
-                        ShowToast(ok ? "All settings optimized" : "Partial optimization — check log");
+                        RefreshAsyncData();
+                        ShowToast(ok ? "All settings optimized" : "Check log for details");
                     }));
                 });
             };
 
-            _btnTestSleep = new Button { Content = "Test Sleep (3s)", Style = _ghostBtnStyle };
-            _btnTestSleep.Click += delegate
+            _hlBtnTestSleep = new Button { Content = "Test Sleep (3s)", Style = _glassBtnStyle, Margin = new Thickness(0, 0, 8, 0) };
+            _hlBtnTestSleep.Click += delegate
             {
-                if (_testSleepCountdown > 0)
-                {
-                    _testSleepCountdown = -1;
-                    _btnTestSleep.Content = "Test Sleep (3s)";
-                    ShowToast("Test sleep cancelled");
-                    SyncCountdownTimerState();
-                    return;
-                }
+                if (_testSleepCountdown > 0) { _testSleepCountdown = -1; _hlBtnTestSleep.Content = "Test Sleep (3s)"; ShowToast("Cancelled"); SyncCountdownTimerState(); return; }
                 _testSleepCountdown = 3;
-                _btnTestSleep.Content = "Sleeping in 3s...";
-                ShowToast("Entering Modern Standby in 3s — unplug/replug to test wake");
+                _hlBtnTestSleep.Content = "Sleeping in 3s...";
+                ShowToast("Entering Modern Standby in 3s...");
                 SyncCountdownTimerState();
             };
 
-            actBtns.Children.Add(btnFix);
-            actBtns.Children.Add(_btnTestSleep);
-            Grid.SetColumn(actBtns, 1);
-            actGrid.Children.Add(actBtns);
-            stack.Children.Add(MakeCard(actGrid));
+            Button btnRep = new Button { Content = "Battery Report", Style = _glassBtnStyle };
+            btnRep.Click += delegate { GenerateBatteryReportAsync(); };
 
-            return stack;
+            actR.Children.Add(btnOpt);
+            actR.Children.Add(_hlBtnTestSleep);
+            actR.Children.Add(btnRep);
+            Grid.SetColumn(actR, 1);
+            act.Children.Add(actR);
+            root.Children.Add(MakeGlassCard(act, new Thickness(15, 10, 15, 10), new Thickness(0)));
+
+            return WrapInSmoothScroll(root);
         }
 
-        private UIElement BuildActivityTab()
+        // ==================== PAGE 4: HISTORY ====================
+        private UIElement BuildHistoryPage()
         {
-            Grid grid = new Grid();
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Outage Stats
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Sparkline
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Log
+            Grid root = new Grid();
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            // Outage Stats Row
-            Grid stats = new Grid { Margin = new Thickness(0, 0, 0, 9) };
-            stats.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            stats.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            stats.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            stats.Children.Add(MakeStatCard("OUTAGES HANDLED", "0", out _statOutageCount, new Thickness(0, 0, 6, 0)));
-            Border s2 = MakeStatCard("LAST OUTAGE", "None yet", out _statLastDuration, new Thickness(3, 0, 3, 0));
+            // 3 Outage KPI Cards
+            Grid stats = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            for (int i = 0; i < 3; i++) stats.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            TextBlock dummy1, dummy2, dummy3;
+            stats.Children.Add(MakeKpiCard(Theme.IconBolt, Theme.AccentCyan, "OUTAGES HANDLED", "0", "Auto-sleep & wake cycles", out _hsOutageCount, out dummy1, new Thickness(0, 0, 6, 0)));
+            Border s2 = MakeKpiCard(Theme.IconClock, Theme.AccentAmber, "LAST OUTAGE", "None yet", "Duration in standby", out _hsLastDuration, out dummy2, new Thickness(3, 0, 3, 0));
             Grid.SetColumn(s2, 1); stats.Children.Add(s2);
-            Border s3 = MakeStatCard("LAST DRAIN", "--", out _statLastDelta, new Thickness(6, 0, 0, 0));
+            Border s3 = MakeKpiCard(Theme.IconShield, Theme.AccentGreen, "LAST BATTERY DELTA", "--", "Sleep -> Wake charge", out _hsLastDelta, out dummy3, new Thickness(6, 0, 0, 0));
             Grid.SetColumn(s3, 2); stats.Children.Add(s3);
-            grid.Children.Add(stats);
+            root.Children.Add(stats);
 
-            // Live Battery Sparkline Card
-            StackPanel sparkStack = new StackPanel();
-            Grid sparkHdr = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            sparkHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            sparkHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            sparkHdr.Children.Add(new TextBlock { Text = "BATTERY TREND", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = AccentBlue });
-            _txtSparkCaption = new TextBlock { Text = "Live session", FontSize = 11, Foreground = TextSub };
-            Grid.SetColumn(_txtSparkCaption, 1);
-            sparkHdr.Children.Add(_txtSparkCaption);
-            sparkStack.Children.Add(sparkHdr);
+            // Live Sparkline Trend Card
+            StackPanel sp = new StackPanel();
+            Grid spHdr = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            spHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            spHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            spHdr.Children.Add(new TextBlock { Text = "LIVE BATTERY TREND & THRESHOLD", FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Theme.AccentCyan });
+            _hsSparkCaption = new TextBlock { Text = "Live session", FontSize = 11, Foreground = Theme.TextSub };
+            Grid.SetColumn(_hsSparkCaption, 1); spHdr.Children.Add(_hsSparkCaption);
+            sp.Children.Add(spHdr);
 
-            Border sparkBox = new Border { Background = BgInset, BorderBrush = BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Height = 74, Padding = new Thickness(4) };
+            Border sparkBox = new Border { Background = Theme.InsetGlass, BorderBrush = Theme.DividerGlass, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Height = 90, Padding = new Thickness(6) };
             _sparkCanvas = new Canvas { ClipToBounds = true };
             _sparkCanvas.SizeChanged += delegate { RedrawSparkline(); };
 
-            System.Windows.Media.LinearGradientBrush fillGrad = new System.Windows.Media.LinearGradientBrush(
-                MediaColor.FromArgb(80, 59, 130, 246),
-                MediaColor.FromArgb(4, 59, 130, 246),
+            System.Windows.Media.LinearGradientBrush grad = new System.Windows.Media.LinearGradientBrush(
+                MediaColor.FromArgb(95, 56, 189, 248), MediaColor.FromArgb(5, 99, 102, 241),
                 new MediaPoint(0, 0), new MediaPoint(0, 1));
-            fillGrad.Freeze();
+            grad.Freeze();
 
-            _sparkFill = new Polygon { Fill = fillGrad };
-            _sparkLine = new Polyline { Stroke = AccentBlue, StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };
+            _sparkFill = new Polygon { Fill = grad };
+            _sparkThresholdLine = new Line { Stroke = Theme.AccentAmber, StrokeThickness = 1, StrokeDashArray = new DoubleCollection(new double[] { 4, 4 }), Opacity = 0.6 };
+            _sparkLine = new Polyline { Stroke = Theme.AccentCyan, StrokeThickness = 2.2, StrokeLineJoin = PenLineJoin.Round };
             _sparkCanvas.Children.Add(_sparkFill);
+            _sparkCanvas.Children.Add(_sparkThresholdLine);
             _sparkCanvas.Children.Add(_sparkLine);
             sparkBox.Child = _sparkCanvas;
-            sparkStack.Children.Add(sparkBox);
+            sp.Children.Add(sparkBox);
 
-            Border sparkCard = MakeCard(sparkStack);
-            Grid.SetRow(sparkCard, 1);
-            grid.Children.Add(sparkCard);
+            Border sparkCard = MakeGlassCard(sp, new Thickness(14, 10, 14, 11), new Thickness(0, 0, 0, 10));
+            Grid.SetRow(sparkCard, 1); root.Children.Add(sparkCard);
 
-            // Log Viewer Card
+            // Event Log Card with Filters
             Grid logGrid = new Grid();
-            logGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             logGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            logGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            _txtLog = new TextBox
+            Grid logBar = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            logBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            logBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            List<RadioButton> filterPills = new List<RadioButton>();
+            string[] filters = new string[] { "All", "Outages", "Power", "Config" };
+            FrameworkElement filterSeg = MakeSegmented("LogFilter", filters, new int[] { 0, 1, 2, 3 }, filterPills, delegate(int idx)
+            {
+                _logFilter = filters[idx];
+                if (_hsLogBox != null) RefreshHistoryView();
+            });
+            filterSeg.HorizontalAlignment = HorizontalAlignment.Left;
+            logBar.Children.Add(filterSeg);
+
+            StackPanel logBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            Button bDir = new Button { Content = "Open Folder", Style = _glassBtnStyle, Margin = new Thickness(0, 0, 8, 0) };
+            bDir.Click += delegate { try { Process.Start("explorer.exe", AppConfig.BaseDir); } catch { } };
+            Button bClr = new Button { Content = "Clear", Style = _glassBtnStyle };
+            bClr.Click += delegate { AppLogger.Clear(); RefreshHistoryView(); ShowToast("Log cleared"); };
+            logBtns.Children.Add(bDir); logBtns.Children.Add(bClr);
+            Grid.SetColumn(logBtns, 1); logBar.Children.Add(logBtns);
+            logGrid.Children.Add(logBar);
+
+            _hsLogBox = new TextBox
             {
                 IsReadOnly = true,
-                Background = BgInset,
-                Foreground = TextSub,
-                BorderBrush = BorderSubtle,
+                Background = Theme.InsetGlass,
+                Foreground = Theme.TextSub,
+                BorderBrush = Theme.DividerGlass,
                 BorderThickness = new Thickness(1),
                 FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas"),
                 FontSize = 11,
-                Padding = new Thickness(9, 7, 9, 7),
+                Padding = new Thickness(10, 8, 10, 8),
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 TextWrapping = TextWrapping.Wrap
             };
-            _txtLog.Resources.Add(typeof(ScrollBar), _thinScrollBarStyle);
-            logGrid.Children.Add(_txtLog);
+            _hsLogBox.Resources.Add(typeof(ScrollBar), _scrollStyle);
+            Grid.SetRow(_hsLogBox, 1); logGrid.Children.Add(_hsLogBox);
+            filterPills[0].IsChecked = true;
 
-            StackPanel logActions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-            Button btnFolder = new Button { Content = "Open Folder", Style = _ghostBtnStyle, Margin = new Thickness(0, 0, 8, 0) };
-            btnFolder.Click += delegate { try { Process.Start("explorer.exe", AppConfig.BaseDir); } catch { } };
-            Button btnClear = new Button { Content = "Clear Log", Style = _ghostBtnStyle };
-            btnClear.Click += delegate { AppLogger.Clear(); RefreshActivityView(); ShowToast("Log cleared"); };
-            logActions.Children.Add(btnFolder);
-            logActions.Children.Add(btnClear);
-            Grid.SetRow(logActions, 1);
-            logGrid.Children.Add(logActions);
+            Border logCard = MakeGlassCard(logGrid, new Thickness(14, 10, 14, 11), new Thickness(0));
+            Grid.SetRow(logCard, 2); root.Children.Add(logCard);
 
-            Border logCard = MakeCard(logGrid);
-            Grid.SetRow(logCard, 2);
-            grid.Children.Add(logCard);
-
-            return grid;
+            return root;
         }
 
-        private void SwitchTab(int index)
+        // ==================== UI BUILDER HELPERS ====================
+        private ScrollViewer WrapInSmoothScroll(UIElement content)
         {
-            if (_controlsView == null || _healthView == null || _activityView == null) return;
-            _controlsView.Visibility = (index == 0) ? Visibility.Visible : Visibility.Collapsed;
-            _healthView.Visibility = (index == 1) ? Visibility.Visible : Visibility.Collapsed;
-            _activityView.Visibility = (index == 2) ? Visibility.Visible : Visibility.Collapsed;
-
-            if (index == 1) RefreshHealthViewAsync();
-            if (index == 2) RefreshActivityView();
+            ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 4, 0), Content = content };
+            sv.Resources.Add(typeof(ScrollBar), _scrollStyle);
+            return sv;
         }
 
-        private System.Windows.Shapes.Path CreateIcon(string pathData, MediaBrush fill, double size)
-        {
-            return new System.Windows.Shapes.Path
-            {
-                Data = Geometry.Parse(pathData),
-                Fill = fill,
-                Width = size,
-                Height = size,
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-        }
-
-        private Border MakeCard(UIElement child)
+        private Border MakeGlassCard(UIElement child, Thickness pad, Thickness margin)
         {
             return new Border
             {
-                Background = BgSurface,
-                BorderBrush = BorderSubtle,
+                Background = Theme.CardGlass,
+                BorderBrush = Theme.GlassSpecularBorder,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(14, 9, 14, 9),
-                Margin = new Thickness(0, 0, 0, 9),
+                CornerRadius = new CornerRadius(13),
+                Padding = pad,
+                Margin = margin,
                 Child = child
             };
         }
 
-        private Border MakeStatCard(string label, string initialValue, out TextBlock valueBlock, Thickness margin)
+        private Border MakeIconBadge(string iconPath, MediaBrush iconFg, MediaBrush bg, double size)
         {
-            StackPanel sp = new StackPanel();
-            sp.Children.Add(new TextBlock { Text = label, FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = TextSub });
-            valueBlock = new TextBlock { Text = initialValue, FontSize = 14, FontWeight = FontWeights.Bold, Foreground = TextMain, Margin = new Thickness(0, 3, 0, 0) };
-            sp.Children.Add(valueBlock);
             return new Border
             {
-                Background = BgSurface,
-                BorderBrush = BorderSubtle,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(11, 8, 11, 9),
-                Margin = margin,
-                Child = sp
+                Width = size,
+                Height = size,
+                CornerRadius = new CornerRadius(size * 0.3),
+                Background = bg,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = Theme.MakeIcon(iconPath, iconFg, size * 0.54)
             };
         }
 
-        private Grid MakeHealthRow(string title, string subtitle, out Border pill, out TextBlock pillText)
+        private Border MakeBentoToggle(string icon, MediaBrush iconFg, MediaBrush badgeBg, string title, string sub, out TextBlock subBlock, CheckBox toggle)
         {
-            pillText = new TextBlock { Text = "Checking...", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = TextSub };
-            pill = new Border { Background = PillGrayBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 3, 9, 3), Child = pillText };
-            return MakeSettingRow(title, subtitle, pill);
-        }
-
-        private Border MakeDivider()
-        {
-            return new Border { Height = 1, Background = DividerLine, Margin = new Thickness(0, 5, 0, 5) };
-        }
-
-        private Grid MakeSettingRow(string title, string subtitle, FrameworkElement rightControl)
-        {
-            Grid g = new Grid { Margin = new Thickness(0, 1.5, 0, 1.5) };
+            Grid g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            StackPanel left = new StackPanel { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            left.Children.Add(new TextBlock { Text = title, FontSize = 12.8, FontWeight = FontWeights.SemiBold, Foreground = TextMain });
-            left.Children.Add(new TextBlock { Text = subtitle, FontSize = 10.8, Foreground = TextSub, Margin = new Thickness(0, 1, 0, 0) });
-            g.Children.Add(left);
+            g.Children.Add(MakeIconBadge(icon, iconFg, badgeBg, 34));
+            StackPanel sp = new StackPanel { Margin = new Thickness(11, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain });
+            subBlock = new TextBlock { Text = sub, FontSize = 11, Foreground = Theme.TextSub, Margin = new Thickness(0, 1, 0, 0) };
+            sp.Children.Add(subBlock);
+            Grid.SetColumn(sp, 1); g.Children.Add(sp);
+            Grid.SetColumn(toggle, 2); g.Children.Add(toggle);
 
-            rightControl.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(rightControl, 1);
-            g.Children.Add(rightControl);
+            return MakeGlassCard(g, new Thickness(13, 12, 13, 12), new Thickness(0));
+        }
+
+        private Border MakeKpiCard(string icon, MediaBrush fg, string label, string val, string sub, out TextBlock valBlock, out TextBlock subBlock, Thickness margin)
+        {
+            StackPanel sp = new StackPanel();
+            StackPanel hdr = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
+            hdr.Children.Add(Theme.MakeIcon(icon, fg, 12));
+            hdr.Children.Add(new TextBlock { Text = label, FontSize = 9.3, FontWeight = FontWeights.Bold, Foreground = Theme.TextSub, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(hdr);
+            valBlock = new TextBlock { Text = val, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Theme.TextMain };
+            subBlock = new TextBlock { Text = sub, FontSize = 10.5, Foreground = Theme.TextSub, Margin = new Thickness(0, 1, 0, 0) };
+            sp.Children.Add(valBlock);
+            sp.Children.Add(subBlock);
+            return MakeGlassCard(sp, new Thickness(12, 10, 12, 10), margin);
+        }
+
+        private Button MakeActionPill(string iconPath, string label, Thickness margin)
+        {
+            StackPanel sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(Theme.MakeIcon(iconPath, Theme.AccentCyan, 13));
+            sp.Children.Add(new TextBlock { Text = label, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            return new Button { Style = _glassBtnStyle, Content = sp, Margin = margin, Padding = new Thickness(8, 8, 8, 8) };
+        }
+
+        private Grid MakeIconRow(string iconPath, MediaBrush fg, string title, string sub, FrameworkElement right)
+        {
+            Grid g = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            g.Children.Add(MakeIconBadge(iconPath, fg, Theme.PillNeutralBg, 28));
+            StackPanel sp = new StackPanel { Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = title, FontSize = 12.8, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain });
+            sp.Children.Add(new TextBlock { Text = sub, FontSize = 10.8, Foreground = Theme.TextSub, Margin = new Thickness(0, 1, 0, 0) });
+            Grid.SetColumn(sp, 1); g.Children.Add(sp);
+            right.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(right, 2); g.Children.Add(right);
             return g;
         }
 
-        private FrameworkElement MakeSegmentedControl(string groupName, string[] labels, int[] values, List<RadioButton> store, Action<int> onSelected)
+        private Grid MakeSimpleRow(string title, string sub, FrameworkElement right)
         {
-            Border shell = new Border
-            {
-                Background = BgInset,
-                BorderBrush = BorderSubtle,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(2)
-            };
+            Grid g = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = title, FontSize = 12.4, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextMain });
+            sp.Children.Add(new TextBlock { Text = sub, FontSize = 10.6, Foreground = Theme.TextSub, Margin = new Thickness(0, 1, 0, 0) });
+            g.Children.Add(sp);
+            right.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(right, 1); g.Children.Add(right);
+            return g;
+        }
+
+        private Grid MakeDiagRow(string title, string sub, out Border pill, out TextBlock txt)
+        {
+            txt = new TextBlock { Text = "Checking...", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Theme.TextSub };
+            pill = new Border { Background = Theme.PillNeutralBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 3, 9, 3), Child = txt };
+            return MakeSimpleRow(title, sub, pill);
+        }
+
+        private Border MakeDivider() { return new Border { Height = 1, Background = Theme.DividerGlass, Margin = new Thickness(0, 6, 0, 6) }; }
+
+        private FrameworkElement MakeSegmented(string group, string[] labels, int[] values, List<RadioButton> store, Action<int> onPick)
+        {
+            Border shell = new Border { Background = Theme.InsetGlass, BorderBrush = Theme.DividerGlass, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i = 0; i < labels.Length; i++)
             {
-                int capturedVal = values[i];
-                RadioButton rb = new RadioButton { Content = labels[i], Tag = capturedVal, GroupName = groupName, Style = _segmentPillStyle };
-                rb.Checked += delegate { onSelected(capturedVal); };
+                int val = values[i];
+                RadioButton rb = new RadioButton { Content = labels[i], Tag = val, GroupName = group, Style = _segStyle };
+                rb.Checked += delegate { onPick(val); };
                 store.Add(rb);
                 row.Children.Add(rb);
             }
@@ -1316,261 +1327,422 @@ namespace PowerGuard
             return shell;
         }
 
-        private void SelectPillByValue(List<RadioButton> pills, int value)
+        private FrameworkElement MakeIconSegmented(string group, string[] labels, string[] icons, int[] values, List<RadioButton> store, Action<int> onPick)
         {
-            RadioButton closest = null;
+            Border shell = new Border { Background = Theme.InsetGlass, BorderBrush = Theme.DividerGlass, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
+            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                int val = values[i];
+                StackPanel content = new StackPanel { Orientation = Orientation.Horizontal };
+                content.Children.Add(Theme.MakeIcon(icons[i], Theme.TextMain, 12));
+                content.Children.Add(new TextBlock { Text = labels[i], Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+                RadioButton rb = new RadioButton { Content = content, Tag = val, GroupName = group, Style = _segStyle };
+                rb.Checked += delegate { onPick(val); };
+                store.Add(rb);
+                row.Children.Add(rb);
+            }
+            shell.Child = row;
+            return shell;
+        }
+
+        private void SelectPill(List<RadioButton> pills, int value)
+        {
+            RadioButton best = null;
             int minDiff = int.MaxValue;
             for (int i = 0; i < pills.Count; i++)
             {
                 int v = (int)pills[i].Tag;
                 if (v == value) { pills[i].IsChecked = true; return; }
-                int diff = Math.Abs(v - value);
-                if (diff < minDiff) { minDiff = diff; closest = pills[i]; }
+                int d = Math.Abs(v - value);
+                if (d < minDiff) { minDiff = d; best = pills[i]; }
             }
-            if (closest != null) closest.IsChecked = true;
+            if (best != null) best.IsChecked = true;
         }
 
-        private void LoadImmediateState()
+        // ==================== NAVIGATION & ACTIONS ====================
+        private void NavigateTo(int pageIndex)
         {
-            _isLoadingUi = true;
-            try
+            if (_pages[0] == null) return;
+            _activePage = pageIndex;
+            string[] titles = new string[] { "Overview", "Automation", "Power Controls", "Battery & Health", "History" };
+            string[] subs = new string[]
             {
-                _chkAutoSleep.IsChecked = _config.AutoSleepEnabled;
-                _sldThreshold.Value = _config.BatteryThresholdPercent;
-                _txtThresholdPill.Text = _config.BatteryThresholdPercent + "%";
-                SelectPillByValue(_gracePills, _config.GracePeriodSeconds);
+                "Live power telemetry & quick controls",
+                "Auto-sleep thresholds, wake-on-AC & post-wake hooks",
+                "Windows lid, power button, display, sleep & hibernate policies",
+                "Hardware battery IOCTL diagnostics & Wake-on-AC readiness",
+                "Power outage backups, live battery trend & event triggers"
+            };
+            _pageTitle.Text = titles[pageIndex];
+            _pageSubtitle.Text = subs[pageIndex];
 
-                _chkAutoWake.IsChecked = _config.AutoWakeEnabled;
-                _chkOnlyWakeIfScript.IsChecked = _config.OnlyWakeIfSleptByScript;
-                _chkOnlyWakeIfScript.IsEnabled = _config.AutoWakeEnabled;
-                _chkKeepAwakeAC.IsChecked = _config.KeepAwakeOnAC;
-                SelectPillByValue(_keepModePills, (_config.KeepAwakeMode == "Execution") ? 1 : 0);
-
-                _chkStartAtLogin.IsChecked = true;
-
-                UpdateSleepSubState();
-                UpdateKeepModeState();
-            }
-            finally
+            for (int i = 0; i < 5; i++)
             {
-                _isLoadingUi = false;
+                _pages[i].Visibility = (i == pageIndex) ? Visibility.Visible : Visibility.Collapsed;
             }
+            Theme.AnimatePageEntrance(_pages[pageIndex]);
 
-            SyncNativePowerSettingsToUi();
+            if (pageIndex == 2) SyncPowerControlsScopeToUi();
+            if (pageIndex == 3) { RefreshHealthHardwareCards(); RefreshHealthChecksAsync(); }
+            if (pageIndex == 4) RefreshHistoryView();
         }
 
-        private void SyncNativePowerSettingsToUi()
+        private void ToggleAutoSleep(bool enable)
         {
-            bool reqPwd = PowerEngine.GetRequirePasswordOnWake();
-            int hibMins = PowerEngine.GetBatteryHibernateMinutes();
-
-            _isLoadingUi = true;
-            try
-            {
-                _chkRequirePassword.IsChecked = reqPwd;
-                SelectPillByValue(_hibernatePills, hibMins);
-            }
-            finally
-            {
-                _isLoadingUi = false;
-            }
+            if (_isLoadingUi) return;
+            _config.AutoSleepEnabled = enable;
+            _graceCountdown = -1;
+            _snoozeUntil = DateTime.MinValue;
+            _config.Save();
+            SyncTogglesUi();
+            AppLogger.Log("Config", "Auto-Sleep " + (enable ? "enabled" : "disabled") + ".", _config.EnableLogging);
+            ShowToast(enable ? "Auto-Sleep ON" : "Auto-Sleep OFF");
+            EvaluatePowerState(false);
+            SyncCountdownTimerState();
         }
 
-        private void RefreshTaskStatesAsync()
+        private void ToggleAutoWake(bool enable)
         {
+            if (_isLoadingUi) return;
+            _config.AutoWakeEnabled = enable;
+            _config.Save();
+            SyncTogglesUi();
+            ShowToast("Updating wake task...");
+            string exe = Process.GetCurrentProcess().MainModule.FileName;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                bool startupOn = PowerEngine.IsScheduledTaskEnabled(PowerEngine.MonitorTaskName);
-                bool wakeTaskOn = PowerEngine.IsScheduledTaskEnabled(PowerEngine.WakeTaskName);
+                bool ok = PowerEngine.SetWakeOnACTask(enable, exe);
+                AppLogger.Log("Config", "Auto-Wake on AC " + (enable ? "enabled" : "disabled") + ".", _config.EnableLogging);
+                Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? ("Wake on AC " + (enable ? "ON" : "OFF")) : "Task update failed"); }));
+            });
+        }
+
+        private void ToggleKeepAwake(bool enable)
+        {
+            if (_isLoadingUi) return;
+            _config.KeepAwakeOnAC = enable;
+            _config.Save();
+            SyncTogglesUi();
+            AppLogger.Log("Config", "Keep Awake on AC " + (enable ? "enabled" : "disabled") + ".", _config.EnableLogging);
+            ShowToast(enable ? "Keep-Awake on AC ON" : "Keep-Awake on AC OFF");
+            EvaluatePowerState(false);
+        }
+
+        private void ToggleWakePassword(bool desired)
+        {
+            if (_isLoadingUi) return;
+            _ovChkPassword.IsEnabled = false;
+            _pcChkPassword.IsEnabled = false;
+            ShowToast("Updating Windows wake lock...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                bool ok = PowerEngine.SetRequirePasswordOnWake(desired, out err);
+                bool actual = PowerEngine.GetRequirePasswordOnWake();
+                _winSettings.RequirePasswordOnWake = actual;
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
                     _isLoadingUi = true;
-                    try
-                    {
-                        _chkStartAtLogin.IsChecked = startupOn;
-                        _chkAutoWake.IsChecked = _config.AutoWakeEnabled && wakeTaskOn;
-                        _chkOnlyWakeIfScript.IsEnabled = (_chkAutoWake.IsChecked == true);
-                    }
-                    finally
-                    {
-                        _isLoadingUi = false;
-                    }
+                    _ovChkPassword.IsChecked = actual;
+                    _pcChkPassword.IsChecked = actual;
+                    _ovSubPassword.Text = actual ? "Lock Screen ON" : "Auto-Unlock";
+                    _isLoadingUi = false;
+                    _ovChkPassword.IsEnabled = true;
+                    _pcChkPassword.IsEnabled = true;
+                    if (ok) { AppLogger.Log("Windows", "Wake password -> " + (actual ? "YES" : "NO") + ".", _config.EnableLogging); ShowToast("Wake password: " + (actual ? "YES" : "NO")); }
+                    else ShowToast(err ?? "Cancelled");
                 }));
             });
         }
 
-        private void RefreshHealthViewAsync()
+        private void ToggleStartAtLogin(bool enable)
         {
-            RefreshHealthTelemetry();
+            if (_isLoadingUi) return;
+            ShowToast("Updating login startup...");
+            string exe = Process.GetCurrentProcess().MainModule.FileName;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool ok = PowerEngine.SetStartupTask(enable, exe);
+                AppLogger.Log("Config", "Login startup " + (enable ? "enabled" : "disabled") + ".", _config.EnableLogging);
+                Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? ("Login startup " + (enable ? "ON" : "OFF")) : "Update failed"); }));
+            });
+        }
+
+        private void ApplyWinPowerAsync(string subAlias, string setAlias, bool isAc, int val, string label)
+        {
+            ShowToast("Applying " + label + "...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool ok = PowerEngine.SetPowerValue(subAlias, setAlias, isAc, val);
+                AppLogger.Log("Windows", string.Format("{0} ({1}) updated -> {2}.", label, isAc ? "AC" : "DC", val), _config.EnableLogging);
+                Dispatcher.BeginInvoke(new Action(delegate { ShowToast(ok ? (label + " updated") : "Failed to apply"); }));
+            });
+        }
+
+        private void GenerateBatteryReportAsync()
+        {
+            ShowToast("Generating Windows Battery Report...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string path = PowerEngine.GenerateBatteryReport();
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (!string.IsNullOrEmpty(path))
+                    {
+                        ShowToast("Opening Battery Report");
+                        try { Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true }); } catch { }
+                    }
+                    else ShowToast("Could not generate report");
+                }));
+            });
+        }
+
+        private void LoadStateIntoUi()
+        {
+            _isLoadingUi = true;
+            try
+            {
+                SelectPill(_backdropPills, _config.BackdropStyle == "Mica" ? 1 : (_config.BackdropStyle == "Solid" ? 2 : 0));
+                SelectPill(_powerModePills, _winSettings.PowerMode);
+                _auSldThreshold.Value = _config.BatteryThresholdPercent;
+                _auTxtThreshold.Text = _config.BatteryThresholdPercent + "%";
+                SelectPill(_auGracePills, _config.GracePeriodSeconds);
+                SelectPill(_auCooldownPills, _config.PostWakeCooldownSeconds);
+                _auChkNotify.IsChecked = _config.NotifyBeforeSleep;
+                _auChkOnlyAutoSleep.IsChecked = _config.OnlyWakeIfSleptByScript;
+                SelectPill(_auKeepModePills, _config.KeepAwakeMode == "Execution" ? 1 : 0);
+                _auTxtPostWakeCmd.Text = _config.PostWakeCommand ?? string.Empty;
+
+                _ovChkPassword.IsChecked = _winSettings.RequirePasswordOnWake;
+                _pcChkPassword.IsChecked = _winSettings.RequirePasswordOnWake;
+                _ovSubPassword.Text = _winSettings.RequirePasswordOnWake ? "Lock Screen ON" : "Auto-Unlock";
+                _pcChkLogin.IsChecked = true;
+                SelectPill(_pcScopePills, 0);
+                SelectPill(_pcCritPctPills, _winSettings.CriticalBatteryPercentDc);
+            }
+            finally { _isLoadingUi = false; }
+
+            SyncTogglesUi();
+            SyncPowerControlsScopeToUi();
+        }
+
+        private void SyncTogglesUi()
+        {
+            bool prev = _isLoadingUi;
+            _isLoadingUi = true;
+            try
+            {
+                _ovChkAutoSleep.IsChecked = _config.AutoSleepEnabled;
+                _auChkAutoSleep.IsChecked = _config.AutoSleepEnabled;
+                _ovSubAutoSleep.Text = _config.AutoSleepEnabled ? ("Unplugged <= " + _config.BatteryThresholdPercent + "%") : "Paused";
+                _auSleepSub.IsEnabled = _config.AutoSleepEnabled;
+                _auSleepSub.Opacity = _config.AutoSleepEnabled ? 1.0 : 0.4;
+
+                _ovChkAutoWake.IsChecked = _config.AutoWakeEnabled;
+                _auChkAutoWake.IsChecked = _config.AutoWakeEnabled;
+                _ovSubAutoWake.Text = _config.AutoWakeEnabled ? "Event 105 Armed" : "Disabled";
+                _auChkOnlyAutoSleep.IsEnabled = _config.AutoWakeEnabled;
+
+                _ovChkKeepAwake.IsChecked = _config.KeepAwakeOnAC;
+                _auChkKeepAwake.IsChecked = _config.KeepAwakeOnAC;
+                _ovSubKeepAwake.Text = !_config.KeepAwakeOnAC ? "Disabled" : (_config.KeepAwakeMode == "Execution" ? "Background Only" : "Screen + CPU");
+                _auKeepModeRow.IsEnabled = _config.KeepAwakeOnAC;
+                _auKeepModeRow.Opacity = _config.KeepAwakeOnAC ? 1.0 : 0.4;
+
+                if (_trayToggleAutoSleep != null) _trayToggleAutoSleep.Text = _config.AutoSleepEnabled ? "Pause Auto-Sleep" : "Resume Auto-Sleep";
+            }
+            finally { _isLoadingUi = prev; }
+        }
+
+        private void SyncPowerControlsScopeToUi()
+        {
+            bool prev = _isLoadingUi;
+            _isLoadingUi = true;
+            try
+            {
+                bool ac = _powerControlsShowAc;
+                SelectPill(_pcLidPills, ac ? _winSettings.LidActionAc : _winSettings.LidActionDc);
+                SelectPill(_pcPwrBtnPills, ac ? _winSettings.PowerButtonAc : _winSettings.PowerButtonDc);
+                SelectPill(_pcDispPills, ac ? _winSettings.DisplayTimeoutAcMin : _winSettings.DisplayTimeoutDcMin);
+                SelectPill(_pcSleepPills, ac ? _winSettings.SleepTimeoutAcMin : _winSettings.SleepTimeoutDcMin);
+
+                if (ac)
+                {
+                    _pcExtraTimeoutTitle.Text = "AC Unattended Sleep Timeout";
+                    _pcExtraTimeoutSub.Text = "Never prevents re-sleeping 2 min after auto-wake";
+                    _pcHibDcControl.Visibility = Visibility.Collapsed;
+                    _pcUnattendAcControl.Visibility = Visibility.Visible;
+                    SelectPill(_pcUnattendAcPills, _winSettings.AcUnattendedSleepSec);
+                }
+                else
+                {
+                    _pcExtraTimeoutTitle.Text = "Hibernate on Battery After";
+                    _pcExtraTimeoutSub.Text = "Never keeps Sleep wakeable on AC (15% safety stays ON)";
+                    _pcUnattendAcControl.Visibility = Visibility.Collapsed;
+                    _pcHibDcControl.Visibility = Visibility.Visible;
+                    SelectPill(_pcHibDcPills, _winSettings.HibernateTimeoutDcMin);
+                }
+            }
+            finally { _isLoadingUi = prev; }
+        }
+
+        private void RefreshAsyncData()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                BatteryHardwareInfo hw = PowerEngine.GetBatteryHardwareInfo();
+                WindowsPowerSettings ws = PowerEngine.GetAllWindowsPowerSettings();
+                bool startOn = PowerEngine.IsScheduledTaskEnabled(PowerEngine.MonitorTaskName);
+                bool wakeOn = PowerEngine.IsScheduledTaskEnabled(PowerEngine.WakeTaskName);
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _hwInfo = hw;
+                    _winSettings = ws;
+                    _isLoadingUi = true;
+                    try
+                    {
+                        SelectPill(_powerModePills, ws.PowerMode);
+                        _ovChkPassword.IsChecked = ws.RequirePasswordOnWake;
+                        _pcChkPassword.IsChecked = ws.RequirePasswordOnWake;
+                        _ovSubPassword.Text = ws.RequirePasswordOnWake ? "Lock Screen ON" : "Auto-Unlock";
+                        _pcChkLogin.IsChecked = startOn;
+                        _ovChkAutoWake.IsChecked = _config.AutoWakeEnabled && wakeOn;
+                        _auChkAutoWake.IsChecked = _config.AutoWakeEnabled && wakeOn;
+                    }
+                    finally { _isLoadingUi = false; }
+
+                    SyncPowerControlsScopeToUi();
+                    if (_activePage == 3) { RefreshHealthHardwareCards(); RefreshHealthChecksAsync(); }
+                    EvaluatePowerState(false);
+                }));
+            });
+        }
+
+        private void RefreshHealthHardwareCards()
+        {
+            BatteryTelemetry t = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+            if (_hwInfo != null && _hwInfo.Available)
+            {
+                _hlHealthVal.Text = string.Format("{0:0.0}%", _hwInfo.HealthPercent);
+                _hlHealthSub.Text = string.Format("{0} · {1:0.0}% wear", _hwInfo.Chemistry, _hwInfo.WearPercent);
+                _hlCapVal.Text = string.Format("{0:0.0}/{1:0.0} Wh", t.RemainingCapacityMwh / 1000.0, t.MaxCapacityMwh / 1000.0);
+                _hlCapSub.Text = string.Format("Design {0:0.0} Wh{1}", _hwInfo.DesignedCapacityMwh / 1000.0, _hwInfo.CycleCount > 0 ? (" · " + _hwInfo.CycleCount + " cyc") : "");
+                _hlVoltVal.Text = (_hwInfo.VoltageMv > 0) ? string.Format("{0:0.00} V", _hwInfo.VoltageMv / 1000.0) : "-- V";
+                _hlVoltSub.Text = (Math.Abs(t.RateMw) > 200) ? string.Format("Rate {0:+0.0;-0.0} W", t.Watts) : "Rate 0.0 W (idle/hold)";
+            }
+            else
+            {
+                _hlHealthVal.Text = "N/A";
+                _hlCapVal.Text = t.HasBattery ? string.Format("{0:0.0}/{1:0.0} Wh", t.RemainingCapacityMwh / 1000.0, t.MaxCapacityMwh / 1000.0) : "AC Only";
+            }
+            double ramMb = Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0);
+            _hlSysVal.Text = (_lidOpen ? "Lid Open" : "Lid Closed");
+            _hlSysSub.Text = string.Format("{0:0.0} MB RAM · {1}", ramMb, _energySaverOn ? "Saver ON" : "0% idle CPU");
+        }
+
+        private void RefreshHealthChecksAsync()
+        {
             ThreadPool.QueueUserWorkItem(delegate
             {
                 SystemHealthReport r = PowerEngine.GetHealthReport();
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
-                    SetHealthBadge(_hModernStandbyPill, _hModernStandby, r.IsModernStandby ? "Active (S0)" : "Classic S3", r.IsModernStandby ? PillGreenBg : PillAmberBg, r.IsModernStandby ? AccentGreen : AccentAmber);
-                    SetHealthBadge(_hWakeTaskPill, _hWakeTask, r.WakeTaskEnabled ? "Armed" : "Disabled", r.WakeTaskEnabled ? PillGreenBg : PillRedBg, r.WakeTaskEnabled ? AccentGreen : AccentRed);
-                    SetHealthBadge(_hHibernateDcPill, _hHibernateDc, (r.BatteryHibernateMinutes == 0) ? "Never (Optimal)" : (r.BatteryHibernateMinutes + "m (Limits Wake)"), (r.BatteryHibernateMinutes == 0) ? PillGreenBg : PillAmberBg, (r.BatteryHibernateMinutes == 0) ? AccentGreen : AccentAmber);
-                    SetHealthBadge(_hUnattendedAcPill, _hUnattendedAc, (r.AcUnattendedSleepSeconds == 0) ? "Never (Optimal)" : (r.AcUnattendedSleepSeconds + "s"), (r.AcUnattendedSleepSeconds == 0) ? PillGreenBg : PillAmberBg, (r.AcUnattendedSleepSeconds == 0) ? AccentGreen : AccentAmber);
-
-                    string reqMode = PowerEngine.ActivePowerRequestMode;
-                    SetHealthBadge(_hPowerReqPill, _hPowerReq, (reqMode == "None") ? "Released (Battery)" : ("Holding (" + reqMode + ")"), (reqMode == "None") ? PillGrayBg : PillGreenBg, (reqMode == "None") ? TextSub : AccentGreen);
-
-                    string lockLbl = r.RequirePasswordOnWake ? "Lock ON" : "Auto-Unlock (OFF)";
-                    SetHealthBadge(_hLockPolicyPill, _hLockPolicy, lockLbl, r.RequirePasswordOnWake ? PillBlueBg : PillGreenBg, r.RequirePasswordOnWake ? AccentBlue : AccentGreen);
+                    SetDiag(_chkPillModern, _chkTxtModern, r.IsModernStandby ? "Active (S0)" : "Classic S3", r.IsModernStandby ? Theme.PillGreenBg : Theme.PillAmberBg, r.IsModernStandby ? Theme.AccentGreen : Theme.AccentAmber);
+                    SetDiag(_chkPillWake, _chkTxtWake, r.WakeTaskEnabled ? "Armed" : "Disabled", r.WakeTaskEnabled ? Theme.PillGreenBg : Theme.PillRoseBg, r.WakeTaskEnabled ? Theme.AccentGreen : Theme.AccentRose);
+                    SetDiag(_chkPillHib, _chkTxtHib, r.BatteryHibernateMinutes == 0 ? "Never (Optimal)" : (r.BatteryHibernateMinutes + "m"), r.BatteryHibernateMinutes == 0 ? Theme.PillGreenBg : Theme.PillAmberBg, r.BatteryHibernateMinutes == 0 ? Theme.AccentGreen : Theme.AccentAmber);
+                    SetDiag(_chkPillUnattend, _chkTxtUnattend, r.AcUnattendedSleepSeconds == 0 ? "Never (Optimal)" : (r.AcUnattendedSleepSeconds + "s"), r.AcUnattendedSleepSeconds == 0 ? Theme.PillGreenBg : Theme.PillAmberBg, r.AcUnattendedSleepSeconds == 0 ? Theme.AccentGreen : Theme.AccentAmber);
+                    string req = PowerEngine.ActivePowerRequestMode;
+                    SetDiag(_chkPillReq, _chkTxtReq, req == "None" ? "Released (Battery)" : ("Holding (" + req + ")"), req == "None" ? Theme.PillNeutralBg : Theme.PillGreenBg, req == "None" ? Theme.TextSub : Theme.AccentGreen);
+                    SetDiag(_chkPillLock, _chkTxtLock, r.RequirePasswordOnWake ? "Lock Screen ON" : "Auto-Unlock (OFF)", r.RequirePasswordOnWake ? Theme.PillBlueBg : Theme.PillGreenBg, r.RequirePasswordOnWake ? Theme.AccentCyan : Theme.AccentGreen);
                 }));
             });
         }
 
-        private void RefreshHealthTelemetry()
+        private void SetDiag(Border pill, TextBlock txt, string label, MediaBrush bg, MediaBrush fg)
         {
-            BatteryTelemetry t = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
-            _telCapacity.Text = t.HasBattery
-                ? string.Format("{0:0.0}/{1:0.0} Wh", t.RemainingCapacityMwh / 1000.0, t.MaxCapacityMwh / 1000.0)
-                : "AC Only";
-            _telWatts.Text = (Math.Abs(t.RateMw) > 200)
-                ? string.Format("{0:+0.0;-0.0} W", t.Watts)
-                : "0.0 W";
-            _telLidSaver.Text = (_lidOpen ? "Open" : "Closed") + " · " + (_energySaverOn ? "Saver" : "Normal");
-            double ramMb = Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0);
-            _telRam.Text = string.Format("{0:0.0} MB", ramMb);
+            pill.Background = bg; txt.Text = label; txt.Foreground = fg;
         }
 
-        private void SetHealthBadge(Border pill, TextBlock text, string label, MediaBrush bg, MediaBrush fg)
+        private void RefreshHistoryView()
         {
-            pill.Background = bg;
-            text.Text = label;
-            text.Foreground = fg;
-        }
-
-        private void RefreshActivityView()
-        {
+            if (_hsLogBox == null) return;
             SleepSessionStore store = SleepSessionStore.Load();
             int count = store.Sessions.Count;
-            _statOutageCount.Text = count.ToString();
+            _hsOutageCount.Text = count.ToString();
             if (count > 0)
             {
                 SleepSessionRecord last = store.Sessions[count - 1];
-                _statLastDuration.Text = SleepSessionStore.FormatDuration(last.DurationSeconds);
+                _hsLastDuration.Text = SleepSessionStore.FormatDuration(last.DurationSeconds);
                 int delta = last.WakeBatteryPercent - last.SleepBatteryPercent;
-                _statLastDelta.Text = string.Format("{0}% -> {1}% ({2:+0;-0;0}%)", last.SleepBatteryPercent, last.WakeBatteryPercent, delta);
+                _hsLastDelta.Text = string.Format("{0}% -> {1}% ({2:+0;-0;0}%)", last.SleepBatteryPercent, last.WakeBatteryPercent, delta);
             }
-            else
-            {
-                _statLastDuration.Text = "None yet";
-                _statLastDelta.Text = "--";
-            }
+            else { _hsLastDuration.Text = "None yet"; _hsLastDelta.Text = "--"; }
 
             RedrawSparkline();
-            _txtLog.Text = AppLogger.ReadRecent(60);
-            _txtLog.ScrollToEnd();
+            string[] lines = AppLogger.ReadRecentLines(70, _logFilter);
+            _hsLogBox.Text = (lines.Length > 0) ? string.Join(Environment.NewLine, lines) : "No matching events logged yet.";
+            _hsLogBox.ScrollToEnd();
         }
 
         private void RedrawSparkline()
         {
-            if (_sparkCanvas == null || _batteryHistory.Count < 2)
-            {
-                return;
-            }
+            if (_sparkCanvas == null) return;
             double w = _sparkCanvas.ActualWidth;
             double h = _sparkCanvas.ActualHeight;
-            if (w <= 10 || h <= 10) return;
-
-            PointCollection linePts = new PointCollection();
-            PointCollection fillPts = new PointCollection();
+            if (w <= 10 || h <= 10 || _batteryHistory.Count < 2) return;
 
             int n = _batteryHistory.Count;
-            double minV = 100.0, maxV = 0.0;
-            for (int i = 0; i < n; i++)
-            {
-                if (_batteryHistory[i] < minV) minV = _batteryHistory[i];
-                if (_batteryHistory[i] > maxV) maxV = _batteryHistory[i];
-            }
-            // Keep clean visual span of at least 10%
-            double span = Math.Max(10.0, maxV - minV);
-            double bottomV = Math.Max(0.0, minV - span * 0.15);
-            double topV = Math.Min(100.0, bottomV + span * 1.3);
-            if (topV - bottomV < 5.0) { bottomV = 0; topV = 100; }
+            double minV = Math.Min(_config.BatteryThresholdPercent, 100.0), maxV = 0.0;
+            for (int i = 0; i < n; i++) { if (_batteryHistory[i] < minV) minV = _batteryHistory[i]; if (_batteryHistory[i] > maxV) maxV = _batteryHistory[i]; }
+            double bot = Math.Max(0.0, minV - 6.0);
+            double top = Math.Min(100.0, Math.Max(bot + 15.0, maxV + 6.0));
 
-            fillPts.Add(new MediaPoint(0, h));
+            double ty = h - 4 - (((_config.BatteryThresholdPercent - bot) / (top - bot)) * (h - 8));
+            _sparkThresholdLine.X1 = 0; _sparkThresholdLine.X2 = w; _sparkThresholdLine.Y1 = ty; _sparkThresholdLine.Y2 = ty;
+
+            PointCollection lPts = new PointCollection();
+            PointCollection fPts = new PointCollection();
+            fPts.Add(new MediaPoint(0, h));
             for (int i = 0; i < n; i++)
             {
                 double x = (i / (double)(n - 1)) * w;
-                double norm = (_batteryHistory[i] - bottomV) / (topV - bottomV);
-                double y = h - 4 - (norm * (h - 8));
+                double y = h - 4 - (((_batteryHistory[i] - bot) / (top - bot)) * (h - 8));
                 MediaPoint pt = new MediaPoint(x, y);
-                linePts.Add(pt);
-                fillPts.Add(pt);
+                lPts.Add(pt); fPts.Add(pt);
             }
-            fillPts.Add(new MediaPoint(w, h));
-
-            _sparkLine.Points = linePts;
-            _sparkFill.Points = fillPts;
-            _txtSparkCaption.Text = string.Format("{0:0}% – {1:0}% ({2} samples)", minV, maxV, n);
+            fPts.Add(new MediaPoint(w, h));
+            _sparkLine.Points = lPts;
+            _sparkFill.Points = fPts;
+            _hsSparkCaption.Text = string.Format("Threshold {0}% · {1} samples", _config.BatteryThresholdPercent, n);
         }
 
-        private void UpdateSleepSubState()
-        {
-            bool on = _config.AutoSleepEnabled;
-            _sleepSubPanel.IsEnabled = on;
-            _sleepSubPanel.Opacity = on ? 1.0 : 0.42;
-            if (_trayToggleAutoSleep != null) _trayToggleAutoSleep.Text = on ? "Pause Auto-Sleep" : "Resume Auto-Sleep";
-        }
-
-        private void UpdateKeepModeState()
-        {
-            bool on = _config.KeepAwakeOnAC;
-            _keepModeRow.IsEnabled = on;
-            _keepModeRow.Opacity = on ? 1.0 : 0.42;
-        }
-
+        // ==================== SNOOZE, TRAY & ENGINE LOOP ====================
         private void SetSnoozeMinutes(int mins)
         {
             if (mins <= 0)
             {
                 _snoozeUntil = DateTime.MinValue;
-                _btnSnooze.Content = "Snooze 1h";
-                AppLogger.Log("Monitor", "Snooze cleared — Auto-Sleep re-armed.", _config.EnableLogging);
+                AppLogger.Log("Monitor", "Snooze cleared.", _config.EnableLogging);
                 ShowToast("Snooze cleared");
             }
             else
             {
                 _snoozeUntil = DateTime.Now.AddMinutes(mins);
                 _graceCountdown = -1;
-                _btnSnooze.Content = "Cancel Snooze";
-                AppLogger.Log("Monitor", "Auto-Sleep snoozed for " + mins + " minutes.", _config.EnableLogging);
-                ShowToast("Snoozed for " + mins + "m");
+                AppLogger.Log("Monitor", "Auto-Sleep snoozed for " + mins + "m.", _config.EnableLogging);
+                ShowToast("Snoozed " + mins + "m");
             }
             EvaluatePowerState(false);
             SyncCountdownTimerState();
         }
 
-        private void ShowToast(string msg)
-        {
-            _txtToast.Text = msg;
-            _toastTimer.Stop();
-            _toastTimer.Start();
-        }
-
-        private void ApplyWindowIcon()
-        {
-            try
-            {
-                using (System.Drawing.Icon ico = CreateRingBadgeIcon(string.Empty, System.Drawing.Color.FromArgb(59, 130, 246), true))
-                {
-                    Icon = Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-                }
-            }
-            catch
-            {
-            }
-        }
+        private void ShowToast(string msg) { _txtToast.Text = msg; _toastTimer.Stop(); _toastTimer.Start(); }
 
         private void SetupTrayIcon()
         {
-            _trayIcon = new Forms.NotifyIcon();
-            _trayIcon.Text = "PowerGuard";
-            _trayIcon.Icon = CreateRingBadgeIcon("--", System.Drawing.Color.FromArgb(16, 185, 129), false);
-            _trayIcon.Visible = true;
+            _trayIcon = new Forms.NotifyIcon { Text = "PowerGuard", Visible = true };
+            _trayIcon.Icon = Theme.CreateCrestTrayIcon("--", System.Drawing.Color.FromArgb(16, 185, 129), false);
             _trayIcon.DoubleClick += delegate { ShowAndActivate(); };
             _trayIcon.BalloonTipClicked += delegate { ShowAndActivate(); };
 
@@ -1580,315 +1752,176 @@ namespace PowerGuard
             openItem.Click += delegate { ShowAndActivate(); };
 
             _trayToggleAutoSleep = new Forms.ToolStripMenuItem(_config.AutoSleepEnabled ? "Pause Auto-Sleep" : "Resume Auto-Sleep");
-            _trayToggleAutoSleep.Click += delegate
-            {
-                _config.AutoSleepEnabled = !_config.AutoSleepEnabled;
-                _graceCountdown = -1;
-                _snoozeUntil = DateTime.MinValue;
-                _config.Save();
-                _isLoadingUi = true;
-                _chkAutoSleep.IsChecked = _config.AutoSleepEnabled;
-                _isLoadingUi = false;
-                UpdateSleepSubState();
-                EvaluatePowerState(false);
-                SyncCountdownTimerState();
-            };
+            _trayToggleAutoSleep.Click += delegate { ToggleAutoSleep(!_config.AutoSleepEnabled); };
 
-            _traySnoozeMenu = new Forms.ToolStripMenuItem("Snooze Auto-Sleep");
-            Forms.ToolStripMenuItem sn30 = new Forms.ToolStripMenuItem("30 minutes");
-            sn30.Click += delegate { SetSnoozeMinutes(30); };
-            Forms.ToolStripMenuItem sn60 = new Forms.ToolStripMenuItem("1 hour");
-            sn60.Click += delegate { SetSnoozeMinutes(60); };
-            Forms.ToolStripMenuItem sn120 = new Forms.ToolStripMenuItem("2 hours");
-            sn120.Click += delegate { SetSnoozeMinutes(120); };
-            Forms.ToolStripMenuItem snClr = new Forms.ToolStripMenuItem("Resume Now");
-            snClr.Click += delegate { SetSnoozeMinutes(0); };
-            _traySnoozeMenu.DropDownItems.Add(sn30);
-            _traySnoozeMenu.DropDownItems.Add(sn60);
-            _traySnoozeMenu.DropDownItems.Add(sn120);
-            _traySnoozeMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
-            _traySnoozeMenu.DropDownItems.Add(snClr);
+            Forms.ToolStripMenuItem snz = new Forms.ToolStripMenuItem("Snooze Auto-Sleep");
+            Forms.ToolStripMenuItem s30 = new Forms.ToolStripMenuItem("30 minutes"); s30.Click += delegate { SetSnoozeMinutes(30); };
+            Forms.ToolStripMenuItem s60 = new Forms.ToolStripMenuItem("1 hour"); s60.Click += delegate { SetSnoozeMinutes(60); };
+            Forms.ToolStripMenuItem s120 = new Forms.ToolStripMenuItem("2 hours"); s120.Click += delegate { SetSnoozeMinutes(120); };
+            Forms.ToolStripMenuItem sClr = new Forms.ToolStripMenuItem("Resume Now"); sClr.Click += delegate { SetSnoozeMinutes(0); };
+            snz.DropDownItems.Add(s30); snz.DropDownItems.Add(s60); snz.DropDownItems.Add(s120);
+            snz.DropDownItems.Add(new Forms.ToolStripSeparator()); snz.DropDownItems.Add(sClr);
 
             Forms.ToolStripMenuItem exitItem = new Forms.ToolStripMenuItem("Exit PowerGuard");
             exitItem.Click += delegate { ExitApplication(); };
 
-            menu.Items.Add(openItem);
-            menu.Items.Add(_trayToggleAutoSleep);
-            menu.Items.Add(_traySnoozeMenu);
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add(exitItem);
+            menu.Items.Add(openItem); menu.Items.Add(_trayToggleAutoSleep); menu.Items.Add(snz);
+            menu.Items.Add(new Forms.ToolStripSeparator()); menu.Items.Add(exitItem);
             _trayIcon.ContextMenuStrip = menu;
-        }
-
-        private System.Drawing.Icon CreateRingBadgeIcon(string label, System.Drawing.Color accent, bool drawBolt)
-        {
-            using (Bitmap bmp = new Bitmap(32, 32))
-            using (Graphics g = Graphics.FromImage(bmp))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.Clear(System.Drawing.Color.Transparent);
-
-                using (SolidBrush bg = new SolidBrush(System.Drawing.Color.FromArgb(13, 17, 23)))
-                using (System.Drawing.Pen border = new System.Drawing.Pen(accent, 2.5f))
-                {
-                    g.FillEllipse(bg, 1.5f, 1.5f, 29f, 29f);
-                    g.DrawEllipse(border, 1.5f, 1.5f, 29f, 29f);
-                }
-
-                if (drawBolt)
-                {
-                    PointF[] bolt = new PointF[]
-                    {
-                        new PointF(18f, 6f), new PointF(10f, 17f), new PointF(16f, 17f),
-                        new PointF(14f, 26f), new PointF(22f, 15f), new PointF(16f, 15f)
-                    };
-                    using (SolidBrush boltBrush = new SolidBrush(accent)) g.FillPolygon(boltBrush, bolt);
-                }
-                else
-                {
-                    float fontSize = (label.Length >= 3) ? 8.5f : 11f;
-                    using (Font f = new Font("Segoe UI", fontSize, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (SolidBrush tb = new SolidBrush(System.Drawing.Color.FromArgb(245, 248, 252)))
-                    using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                    {
-                        g.DrawString(label, f, tb, new RectangleF(0, 1, 32, 31), sf);
-                    }
-                }
-
-                IntPtr hIcon = bmp.GetHicon();
-                try
-                {
-                    return (System.Drawing.Icon)System.Drawing.Icon.FromHandle(hIcon).Clone();
-                }
-                finally
-                {
-                    PowerEngine.DestroyIcon(hIcon);
-                }
-            }
         }
 
         private void SyncCountdownTimerState()
         {
-            bool needsTick = (_graceCountdown >= 0)
-                || (_testSleepCountdown > 0)
-                || (DateTime.Now < _cooldownUntil)
-                || (DateTime.Now < _snoozeUntil)
-                || _inModernStandbySleep;
-
-            if (needsTick)
-            {
-                if (!_countdownTimer.IsEnabled) _countdownTimer.Start();
-            }
-            else
-            {
-                if (_countdownTimer.IsEnabled) _countdownTimer.Stop();
-            }
+            bool need = (_graceCountdown >= 0) || (_testSleepCountdown > 0) || (DateTime.Now < _cooldownUntil) || (DateTime.Now < _snoozeUntil) || _inModernStandbySleep;
+            if (need && !_countdownTimer.IsEnabled) _countdownTimer.Start();
+            else if (!need && _countdownTimer.IsEnabled) _countdownTimer.Stop();
         }
 
         private void CountdownTimer_Tick(object sender, EventArgs e)
         {
-            // Handle manual "Test Sleep (3s)" button
             if (_testSleepCountdown > 0)
             {
                 _testSleepCountdown--;
-                if (_testSleepCountdown > 0)
-                {
-                    _btnTestSleep.Content = "Sleeping in " + _testSleepCountdown + "s...";
-                    return;
-                }
+                if (_testSleepCountdown > 0) { _hlBtnTestSleep.Content = "Sleeping in " + _testSleepCountdown + "s..."; return; }
                 _testSleepCountdown = -1;
-                _btnTestSleep.Content = "Test Sleep (3s)";
-                BatteryTelemetry snap = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                _hlBtnTestSleep.Content = "Test Sleep (3s)";
+                BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
                 AppLogger.Log("Health", "Running user-initiated Modern Standby test...", _config.EnableLogging);
                 _keepAwakeActive = false;
-                _inModernStandbySleep = PowerEngine.TriggerSleep(new WindowInteropHelper(this).Handle, snap.Percent);
+                _inModernStandbySleep = PowerEngine.TriggerSleep(new WindowInteropHelper(this).Handle, s.Percent);
                 _sleepStartInputTick = PowerEngine.GetLastInputTick();
                 SyncCountdownTimerState();
                 return;
             }
-
             EvaluatePowerState(false);
             SyncCountdownTimerState();
         }
 
-        private void UpdateThresholdMarker(int threshold)
+        private void SetLiveStatus(string text, MediaBrush pillBg, MediaBrush accent)
         {
-            double trackWidth = _batteryTrack.ActualWidth > 0 ? _batteryTrack.ActualWidth : 455;
-            double x = Math.Max(0, Math.Min(trackWidth - 2, trackWidth * (threshold / 100.0)));
-            _thresholdMarker.Margin = new Thickness(x, 0, 0, 0);
-        }
-
-        private void UpdateBatteryBarVisuals(BatteryTelemetry snap)
-        {
-            double pct = snap.HasBattery ? snap.ExactPercent : 100.0;
-            double trackWidth = _batteryTrack.ActualWidth > 0 ? _batteryTrack.ActualWidth : 455;
-            _batteryFill.Width = Math.Max(0, Math.Min(trackWidth, trackWidth * (pct / 100.0)));
-            UpdateThresholdMarker(_config.BatteryThresholdPercent);
-        }
-
-        private void SetStatusPill(string text, MediaBrush bg, MediaBrush fg)
-        {
-            _statusPill.Visibility = Visibility.Visible;
+            _ovStatusPill.Visibility = Visibility.Visible;
             _btnCancelSleep.Visibility = Visibility.Collapsed;
-            _statusPill.Background = bg;
-            _txtStatusPill.Text = text;
-            _txtStatusPill.Foreground = fg;
-        }
-
-        private void RecordHistorySample(BatteryTelemetry snap)
-        {
-            if (!snap.HasBattery) return;
-            if ((DateTime.Now - _lastHistorySample).TotalSeconds < 20 && _batteryHistory.Count > 0) return;
-            _lastHistorySample = DateTime.Now;
-            _batteryHistory.Add(snap.ExactPercent);
-            while (_batteryHistory.Count > 60) _batteryHistory.RemoveAt(0);
+            _ovStatusPill.Background = pillBg;
+            _ovStatusDot.Fill = accent;
+            _ovStatusText.Text = text;
+            _ovStatusText.Foreground = accent;
+            _sidebarPulseDot.Fill = accent;
+            _sidebarStatusText.Text = text;
         }
 
         private void EvaluatePowerState(bool fromKernelEvent)
         {
             BatteryTelemetry snap = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
-            RecordHistorySample(snap);
-
-            // 1. Named kernel PowerRequest (PowerCreateRequest / PowerSetRequest)
-            bool shouldKeepAwake = _config.KeepAwakeOnAC && snap.IsOnAC;
-            string desiredMode = _config.KeepAwakeMode;
-            if (shouldKeepAwake != _keepAwakeActive || (shouldKeepAwake && _keepAwakeAppliedMode != desiredMode))
+            if (snap.HasBattery && ((DateTime.Now - _lastHistorySample).TotalSeconds >= 15 || _batteryHistory.Count == 0))
             {
-                PowerEngine.SetKeepAwake(shouldKeepAwake, desiredMode);
-                _keepAwakeActive = shouldKeepAwake;
-                _keepAwakeAppliedMode = shouldKeepAwake ? desiredMode : string.Empty;
-                AppLogger.Log("Power", shouldKeepAwake
-                    ? ("AC connected — holding kernel PowerRequest (" + desiredMode + ").")
-                    : "Kernel PowerRequest released.", _config.EnableLogging);
+                _lastHistorySample = DateTime.Now;
+                _batteryHistory.Add(snap.ExactPercent);
+                while (_batteryHistory.Count > 60) _batteryHistory.RemoveAt(0);
             }
 
-            // 2. Hero UI & Live Battery % Tray Icon
-            int pct = snap.HasBattery ? snap.Percent : 100;
-            _txtPercent.Text = snap.HasBattery ? (pct + "%") : "AC";
-            _txtPowerSource.Text = snap.StatusLabel;
+            // 1. Named Kernel PowerRequest
+            bool shouldKeep = _config.KeepAwakeOnAC && snap.IsOnAC;
+            string desiredMode = _config.KeepAwakeMode;
+            if (shouldKeep != _keepAwakeActive || (shouldKeep && _keepAwakeAppliedMode != desiredMode))
+            {
+                PowerEngine.SetKeepAwake(shouldKeep, desiredMode);
+                _keepAwakeActive = shouldKeep;
+                _keepAwakeAppliedMode = shouldKeep ? desiredMode : string.Empty;
+                AppLogger.Log("Power", shouldKeep ? ("AC connected — holding kernel PowerRequest (" + desiredMode + ").") : "Kernel PowerRequest released.", _config.EnableLogging);
+            }
 
-            string subLine = snap.HasBattery
-                ? string.Format("{0:0.0} / {1:0.0} Wh", snap.RemainingCapacityMwh / 1000.0, snap.MaxCapacityMwh / 1000.0)
-                : "Desktop AC";
+            // 2. Hero Gauge & Telemetry
+            int pct = snap.HasBattery ? snap.Percent : 100;
+            bool isSnoozed = (DateTime.Now < _snoozeUntil);
+            _ovHeadline.Text = snap.StatusLabel;
+
+            StringBuilder meta = new StringBuilder();
+            if (snap.HasBattery) meta.AppendFormat("{0:0.0} / {1:0.0} Wh", snap.RemainingCapacityMwh / 1000.0, snap.MaxCapacityMwh / 1000.0);
+            if (_hwInfo != null && _hwInfo.Available)
+            {
+                if (_hwInfo.VoltageMv > 0) meta.AppendFormat("  ·  {0:0.00} V", _hwInfo.VoltageMv / 1000.0);
+                meta.AppendFormat("  ·  Health {0:0}%", _hwInfo.HealthPercent);
+            }
             if (snap.IsUnplugged && snap.MinutesToThreshold > 0)
             {
-                string eta = (snap.MinutesToThreshold >= 60)
-                    ? string.Format("{0}h {1}m", snap.MinutesToThreshold / 60, snap.MinutesToThreshold % 60)
-                    : (snap.MinutesToThreshold + "m");
-                subLine += string.Format(" · ~{0} until {1}% sleep", eta, _config.BatteryThresholdPercent);
+                string eta = (snap.MinutesToThreshold >= 60) ? string.Format("{0}h {1}m", snap.MinutesToThreshold / 60, snap.MinutesToThreshold % 60) : (snap.MinutesToThreshold + "m");
+                meta.AppendFormat("  ·  ~{0} to {1}% sleep", eta, _config.BatteryThresholdPercent);
             }
-            else if (snap.IsOnAC)
-            {
-                subLine += " · Event-driven (0% idle CPU)";
-            }
-            _txtSubTelemetry.Text = subLine;
+            _ovMetrics.Text = meta.ToString();
 
-            bool isSnoozed = (DateTime.Now < _snoozeUntil);
-            _btnSnooze.Content = isSnoozed ? "Cancel Snooze" : "Snooze 1h";
-
-            MediaBrush barBrush;
+            MediaBrush ringBrush;
             System.Drawing.Color trayColor;
-            string trayStateTag;
+            string ringCaption, trayTag;
 
             if (snap.IsOnAC)
             {
-                _heroIconCircle.Background = PillGreenBg;
-                _heroIconPath.Fill = AccentGreen;
-                barBrush = AccentGreen;
-                trayColor = System.Drawing.Color.FromArgb(16, 185, 129);
-                trayStateTag = "AC";
+                ringBrush = Theme.AccentGreen; trayColor = System.Drawing.Color.FromArgb(16, 185, 129);
+                ringCaption = snap.Charging ? "CHARGING" : "AC POWER"; trayTag = "AC";
             }
             else if (isSnoozed)
             {
-                _heroIconCircle.Background = PillBlueBg;
-                _heroIconPath.Fill = AccentBlue;
-                barBrush = AccentBlue;
-                trayColor = System.Drawing.Color.FromArgb(59, 130, 246);
-                trayStateTag = "SNZ";
+                ringBrush = Theme.AccentCyan; trayColor = System.Drawing.Color.FromArgb(56, 189, 248);
+                ringCaption = "SNOOZED"; trayTag = "SNZ";
             }
             else if (snap.HasBattery && pct <= _config.BatteryThresholdPercent)
             {
-                _heroIconCircle.Background = PillRedBg;
-                _heroIconPath.Fill = AccentRed;
-                barBrush = AccentRed;
-                trayColor = System.Drawing.Color.FromArgb(239, 68, 68);
-                trayStateTag = "LOW";
+                ringBrush = Theme.AccentRose; trayColor = System.Drawing.Color.FromArgb(244, 63, 94);
+                ringCaption = "LOW"; trayTag = "LOW";
             }
             else
             {
-                _heroIconCircle.Background = PillAmberBg;
-                _heroIconPath.Fill = AccentAmber;
-                barBrush = AccentAmber;
-                trayColor = System.Drawing.Color.FromArgb(245, 158, 11);
-                trayStateTag = "DC";
+                ringBrush = Theme.AccentAmber; trayColor = System.Drawing.Color.FromArgb(245, 158, 11);
+                ringCaption = "BATTERY"; trayTag = "DC";
             }
 
-            _batteryFill.Background = barBrush;
-            UpdateBatteryBarVisuals(snap);
+            _ringGauge.SetValue(snap.HasBattery ? snap.ExactPercent : 100.0, _config.BatteryThresholdPercent, ringBrush, ringCaption);
+
+            StackPanel snzContent = _ovBtnSnooze.Content as StackPanel;
+            if (snzContent != null && snzContent.Children.Count >= 2 && snzContent.Children[1] is TextBlock)
+            {
+                ((TextBlock)snzContent.Children[1]).Text = isSnoozed ? "Resume" : "Snooze 1h";
+            }
 
             if (_trayIcon != null)
             {
-                string trayKey = trayStateTag + "_" + pct;
+                string trayKey = trayTag + "_" + pct;
                 if (_lastTrayKey != trayKey)
                 {
                     _lastTrayKey = trayKey;
                     System.Drawing.Icon old = _trayIcon.Icon;
-                    _trayIcon.Icon = CreateRingBadgeIcon(pct.ToString(), trayColor, false);
+                    _trayIcon.Icon = Theme.CreateCrestTrayIcon(pct.ToString(), trayColor, false);
                     if (old != null) old.Dispose();
                 }
                 string tip = string.Format("PowerGuard: {0}% ({1})", pct, snap.StatusLabel);
-                if (tip.Length > 63) tip = tip.Substring(0, 63);
-                _trayIcon.Text = tip;
+                _trayIcon.Text = (tip.Length > 63) ? tip.Substring(0, 63) : tip;
             }
 
             // 3. Auto-Sleep State Machine
-            if (!_config.AutoSleepEnabled)
-            {
-                _graceCountdown = -1;
-                SetStatusPill(shouldKeepAwake ? "Keeping Awake · Paused" : "Auto-Sleep Paused", PillGrayBg, TextSub);
-                return;
-            }
-
+            if (!_config.AutoSleepEnabled) { _graceCountdown = -1; SetLiveStatus(shouldKeep ? "Keeping Awake · Paused" : "Auto-Sleep Paused", Theme.PillNeutralBg, Theme.TextSub); return; }
             if (isSnoozed)
             {
                 _graceCountdown = -1;
-                int remMins = Math.Max(1, (int)Math.Ceiling((_snoozeUntil - DateTime.Now).TotalMinutes));
-                SetStatusPill("Snoozed (" + remMins + "m)", PillBlueBg, AccentBlue);
+                int rem = Math.Max(1, (int)Math.Ceiling((_snoozeUntil - DateTime.Now).TotalMinutes));
+                SetLiveStatus("Snoozed (" + rem + "m)", Theme.PillBlueBg, Theme.AccentCyan);
                 return;
             }
-
             if (snap.IsOnAC)
             {
                 _inModernStandbySleep = false;
-                if (_graceCountdown >= 0)
-                {
-                    _graceCountdown = -1;
-                    AppLogger.Log("Monitor", "AC reconnected during grace period — sleep cancelled.", _config.EnableLogging);
-                }
-                if (shouldKeepAwake) SetStatusPill(_config.KeepAwakeMode == "Execution" ? "Background Active" : "Keeping Awake", PillGreenBg, AccentGreen);
-                else SetStatusPill("Monitoring", PillBlueBg, AccentBlue);
+                if (_graceCountdown >= 0) { _graceCountdown = -1; AppLogger.Log("Monitor", "AC reconnected during grace — sleep cancelled.", _config.EnableLogging); }
+                SetLiveStatus(shouldKeep ? (_config.KeepAwakeMode == "Execution" ? "Background Active" : "Keeping Awake") : "Monitoring", shouldKeep ? Theme.PillGreenBg : Theme.PillBlueBg, shouldKeep ? Theme.AccentGreen : Theme.AccentCyan);
                 SyncCountdownTimerState();
                 return;
             }
-
             if (_inModernStandbySleep)
             {
-                if (PowerEngine.GetLastInputTick() != _sleepStartInputTick)
-                {
-                    OnSystemResumed("UserInput");
-                }
-                else
-                {
-                    SetStatusPill("Modern Standby", PillBlueBg, AccentBlue);
-                    return;
-                }
+                if (PowerEngine.GetLastInputTick() != _sleepStartInputTick) OnSystemResumed("UserInput");
+                else { SetLiveStatus("Modern Standby", Theme.PillBlueBg, Theme.AccentCyan); return; }
             }
-
             if (DateTime.Now < _cooldownUntil)
             {
                 int rem = (int)Math.Ceiling((_cooldownUntil - DateTime.Now).TotalSeconds);
-                SetStatusPill("Cooldown " + rem + "s", PillAmberBg, AccentAmber);
+                SetLiveStatus("Cooldown " + rem + "s", Theme.PillAmberBg, Theme.AccentAmber);
                 return;
             }
 
@@ -1907,24 +1940,21 @@ namespace PowerGuard
 
                 if (_graceCountdown > 0)
                 {
-                    _statusPill.Visibility = Visibility.Collapsed;
+                    _ovStatusPill.Visibility = Visibility.Collapsed;
                     _btnCancelSleep.Visibility = Visibility.Visible;
                     _btnCancelSleep.Content = "Cancel Sleep (" + _graceCountdown + "s)";
+                    _sidebarPulseDot.Fill = Theme.AccentRose;
+                    _sidebarStatusText.Text = "Sleeping in " + _graceCountdown + "s";
                     if (!fromKernelEvent) _graceCountdown--;
                     SyncCountdownTimerState();
                     return;
                 }
 
-                // Grace reached 0 -> Enter true Modern Standby (or S3 on legacy laptops)
                 _graceCountdown = -1;
                 _btnCancelSleep.Visibility = Visibility.Collapsed;
-                string sleepMode = PowerEngine.IsModernStandby() ? "Modern Standby (S0)" : "Sleep (S3)";
-                AppLogger.Log("Monitor", string.Format("Entering {0} (Unplugged, Battery={1}%).", sleepMode, pct), _config.EnableLogging);
-
+                AppLogger.Log("Monitor", string.Format("Entering {0} (Unplugged, Battery={1}%).", PowerEngine.IsModernStandby() ? "Modern Standby (S0)" : "Sleep (S3)", pct), _config.EnableLogging);
                 _keepAwakeActive = false;
-                IntPtr hwnd = new WindowInteropHelper(this).Handle;
-                bool isModern = PowerEngine.TriggerSleep(hwnd, pct);
-
+                bool isModern = PowerEngine.TriggerSleep(new WindowInteropHelper(this).Handle, pct);
                 if (isModern)
                 {
                     _inModernStandbySleep = true;
@@ -1932,15 +1962,12 @@ namespace PowerGuard
                     _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
                     SyncCountdownTimerState();
                 }
-                else
-                {
-                    OnSystemResumed("S3Resume");
-                }
+                else OnSystemResumed("S3Resume");
             }
             else
             {
                 _graceCountdown = -1;
-                SetStatusPill("Sleep <= " + _config.BatteryThresholdPercent + "%", PillAmberBg, AccentAmber);
+                SetLiveStatus("Sleep <= " + _config.BatteryThresholdPercent + "%", Theme.PillAmberBg, Theme.AccentAmber);
                 SyncCountdownTimerState();
             }
         }
