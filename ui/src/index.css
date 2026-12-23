@@ -16,6 +16,8 @@ body,
   width: 100%;
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: transparent;
   font-family: var(--font-sans);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -99,10 +101,10 @@ body,
   animation: ring-breathe 3.2s ease-in-out infinite;
 }
 
-/* Ultra-thin Scrollbar */
+/* Ultra-thin Vertical-Only Scrollbar */
 ::-webkit-scrollbar {
   width: 5px;
-  height: 5px;
+  height: 0px;
 }
 
 ::-webkit-scrollbar-track {

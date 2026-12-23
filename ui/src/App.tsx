@@ -188,7 +188,7 @@ export function App() {
         daemonRamMb={state?.daemonRamMb ?? 0}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Ultra-Clean Minimal Draggable Top Bar */}
         <header
           onMouseDown={(e) => {
@@ -250,15 +250,27 @@ export function App() {
           </div>
         </header>
 
-        {/* Generous Content Stage */}
-        <main className="min-h-0 flex-1 overflow-y-auto px-7 pt-2 pb-6">
+        {/* Generous Content Stage (vertical-only scroll + Motion layoutScroll) */}
+        <motion.main
+          layoutScroll
+          className={`min-h-0 flex-1 overflow-x-hidden overscroll-x-none touch-pan-y px-7 pt-2 pb-6 ${
+            page === 'history' ? 'overflow-hidden' : 'overflow-y-auto'
+          }`}
+        >
           {!state ? (
             <div className="flex h-full items-center justify-center text-[13px] text-zinc-500">
               Connecting...
             </div>
           ) : (
             <AnimatePresence mode="wait">
-              <div key={page} className={page === 'history' ? 'h-full' : ''}>
+              <div
+                key={page}
+                className={
+                  page === 'history'
+                    ? 'h-full min-h-0 w-full overflow-hidden'
+                    : 'w-full overflow-x-hidden'
+                }
+              >
                 {page === 'overview' && (
                   <OverviewPage
                     state={state}
@@ -294,7 +306,7 @@ export function App() {
               </div>
             </AnimatePresence>
           )}
-        </main>
+        </motion.main>
       </div>
     </div>
   );

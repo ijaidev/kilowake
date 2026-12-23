@@ -7,10 +7,12 @@ import { motion, useSpring } from 'motion/react';
 export function SpotlightCard({
   children,
   className = '',
+  innerClassName = '',
   hoverable = false,
 }: {
   children: ReactNode;
   className?: string;
+  innerClassName?: string;
   hoverable?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -27,10 +29,10 @@ export function SpotlightCard({
     <div
       ref={ref}
       onMouseMove={handleMove}
-      className={`glass-card ${hoverable ? 'glass-card-hover' : ''} ${className}`}
+      className={`glass-card overflow-hidden ${hoverable ? 'glass-card-hover' : ''} ${className}`}
     >
       <div className="glass-spotlight" />
-      <div className="relative z-10 h-full">{children}</div>
+      <div className={`relative z-10 ${innerClassName}`}>{children}</div>
     </div>
   );
 }
@@ -226,7 +228,7 @@ export function SegmentedControl<T extends string | number>({
 }) {
   return (
     <div
-      className={`glass-inset inline-flex items-center rounded-[10px] p-[3px] gap-0.5 ${
+      className={`glass-inset relative inline-flex items-center overflow-hidden rounded-[10px] p-[3px] gap-0.5 ${
         fullWidth ? 'w-full' : ''
       } ${disabled ? 'opacity-35 pointer-events-none' : ''}`}
     >

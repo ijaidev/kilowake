@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Clock, FolderOpen, ShieldCheck, Trash2, Zap } from 'lucide-react';
 import type { DaemonState, LogFilter } from '../types';
@@ -44,6 +44,11 @@ export function HistoryPage({
 }) {
   const [filter, setFilter] = useState<LogFilter>('All');
   const [lines, setLines] = useState<string[]>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [filter]);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +79,7 @@ export function HistoryPage({
       initial="hidden"
       animate="show"
       exit="exit"
-      className="flex h-full flex-col gap-4"
+      className="flex h-full min-h-0 flex-col gap-4 overflow-hidden"
     >
       {/* Outage KPI Cards */}
       <motion.div variants={staggerItem} className="grid grid-cols-3 gap-3.5 shrink-0">
@@ -131,8 +136,11 @@ export function HistoryPage({
       </motion.div>
 
       {/* Clean Structured Activity Timeline */}
-      <motion.div variants={staggerItem} className="flex min-h-0 flex-1 flex-col">
-        <SpotlightCard className="flex min-h-0 flex-1 flex-col rounded-2xl p-4">
+      <motion.div variants={staggerItem} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <SpotlightCard
+          className="flex min-h-0 flex-1 flex-col rounded-2xl p-4"
+          innerClassName="flex min-h-0 flex-1 flex-col"
+        >
           <div className="mb-3 flex items-center justify-between gap-3 shrink-0">
             <SegmentedControl
               id="log-filter"
@@ -163,7 +171,10 @@ export function HistoryPage({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1 divide-y divide-white/[0.045]">
+          <div
+            ref={listRef}
+            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none touch-pan-y pr-1 divide-y divide-white/[0.045]"
+          >
             {parsedEntries.length === 0 ? (
               <div className="flex h-full items-center justify-center text-[12.5px] text-zinc-500">
                 No events recorded yet
@@ -172,9 +183,9 @@ export function HistoryPage({
               parsedEntries.map((entry, idx) => (
                 <div
                   key={`${entry.time}-${idx}`}
-                  className="flex items-center justify-between gap-3 py-2 text-[12px]"
+                  className="flex min-w-0 items-center justify-between gap-3 py-2 text-[12px]"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <span
                       className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-medium ${tagBadgeStyle(
                         entry.tag,

@@ -208,7 +208,7 @@ export function AutomationPage({
               value={hookCmd}
               onChange={(e) => setHookCmd(e.target.value)}
               placeholder="Optional command to run after AC reconnects..."
-              className="glass-inset flex-1 rounded-xl px-3.5 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:border-white/20 focus:outline-none"
+              className="glass-inset min-w-0 flex-1 rounded-xl px-3.5 py-2 font-mono text-[12px] text-zinc-200 placeholder:text-zinc-600 focus:border-white/20 focus:outline-none"
             />
             <GlassButton
               variant="primary"

@@ -61,9 +61,9 @@ export function Sparkline({
         setHoverIdx(Math.round(ratio * (pts.length - 1)));
       }}
       onMouseLeave={() => setHoverIdx(null)}
-      className="relative h-[104px] w-full cursor-crosshair"
+      className="relative h-[104px] w-full overflow-hidden cursor-crosshair"
     >
-      <svg viewBox="0 0 640 104" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+      <svg viewBox="0 0 640 104" preserveAspectRatio="none" className="h-full w-full">
         <defs>
           <linearGradient id="pg-spark-fill-v5" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.16" />
