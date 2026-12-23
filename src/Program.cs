@@ -38,7 +38,6 @@ namespace PowerGuard
             {
                 if (!createdNew)
                 {
-                    // Another instance is already running — ask it to show its window unless launched with --tray
                     if (!trayMode)
                     {
                         try
@@ -97,8 +96,8 @@ namespace PowerGuard
         {
             AppConfig cfg = AppConfig.Load();
 
-            // Wait briefly so rapid power flickers settle
-            Thread.Sleep(1000);
+            // Let rapid power flickers settle
+            Thread.Sleep(800);
 
             if (!cfg.AutoWakeEnabled)
             {
@@ -106,14 +105,18 @@ namespace PowerGuard
                 return;
             }
 
-            BatterySnapshot snap = SystemPower.GetBatterySnapshot();
+            BatteryTelemetry snap = PowerEngine.GetBatteryTelemetry(cfg.BatteryThresholdPercent);
             if (!snap.IsOnAC)
             {
                 AppLogger.Log("WakeOnAC", "Event 105 fired, but AC is no longer online. Skipping.", cfg.EnableLogging);
                 return;
             }
 
-            if (cfg.OnlyWakeIfSleptByScript && !File.Exists(AppConfig.AutoSleepMarkerPath))
+            DateTime sleepTime;
+            int sleepPct;
+            bool hadAutoSleep = SleepSessionStore.TryReadSleepMarker(out sleepTime, out sleepPct);
+
+            if (cfg.OnlyWakeIfSleptByScript && !hadAutoSleep)
             {
                 AppLogger.Log("WakeOnAC", "AC returned, but OnlyWakeIfSleptByScript=true and no auto-sleep marker found. Skipping.", cfg.EnableLogging);
                 return;
@@ -123,26 +126,54 @@ namespace PowerGuard
 
             try
             {
-                SystemPower.WakeSystemAndDisplay();
-                Thread.Sleep(5000);
+                PowerEngine.WakeSystemAndDisplay();
+
+                if (hadAutoSleep)
+                {
+                    DateTime now = DateTime.Now;
+                    int recordedSleepPct = (sleepPct >= 0) ? sleepPct : snap.Percent;
+                    SleepSessionStore.RecordCompletedSession(sleepTime, recordedSleepPct, now, snap.Percent, true);
+                    SleepSessionStore.ClearSleepMarker();
+                    AppLogger.Log("Outage", string.Format("Recovered from {0} outage ({1}% -> {2}%).",
+                        SleepSessionStore.FormatDuration((now - sleepTime).TotalSeconds), recordedSleepPct, snap.Percent), cfg.EnableLogging);
+                }
+
+                // Wait briefly for Modern Standby exit & network reconnect
+                double netSecs = PowerEngine.WaitForNetworkReady(6);
+                if (netSecs >= 0)
+                {
+                    AppLogger.Log("WakeOnAC", string.Format("Network ready in {0:0.0}s.", netSecs), cfg.EnableLogging);
+                }
+                else
+                {
+                    Thread.Sleep(1500);
+                }
+
+                // Optional post-wake command/script hook
+                if (!string.IsNullOrWhiteSpace(cfg.PostWakeCommand))
+                {
+                    try
+                    {
+                        AppLogger.Log("WakeOnAC", "Running PostWakeCommand: " + cfg.PostWakeCommand, cfg.EnableLogging);
+                        ProcessStartInfo cmdPsi = new ProcessStartInfo();
+                        cmdPsi.FileName = "cmd.exe";
+                        cmdPsi.Arguments = "/c " + cfg.PostWakeCommand;
+                        cmdPsi.UseShellExecute = false;
+                        cmdPsi.CreateNoWindow = true;
+                        Process.Start(cmdPsi);
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.Log("WakeOnAC", "PostWakeCommand failed: " + ex.Message, cfg.EnableLogging);
+                    }
+                }
             }
             finally
             {
-                SystemPower.ReleaseWakeRequest();
+                PowerEngine.DisposePowerRequest();
             }
 
-            try
-            {
-                if (File.Exists(AppConfig.AutoSleepMarkerPath))
-                {
-                    File.Delete(AppConfig.AutoSleepMarkerPath);
-                }
-            }
-            catch
-            {
-            }
-
-            // Ensure PowerGuard tray monitor is running so KeepAwakeOnAC stays active after wake
+            // Ensure PowerGuard tray monitor is running so KeepAwakeOnAC stays active
             bool alreadyRunning = false;
             try
             {
