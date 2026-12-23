@@ -229,7 +229,7 @@ namespace PowerGuard.Daemon
 
             _trayMenu.AddGlassItem("Display Off", "screen", delegate { PowerEngine.TurnScreenOff(_msgForm.Handle); });
 
-            _trayMenu.Items.Add(new ToolStripSeparator());
+            _trayMenu.AddGlassSeparator();
             _trayMenu.AddGlassItem("Exit PowerGuard", "exit", delegate { ShutdownDaemon(); }, false, true);
 
             _trayIcon.ContextMenuStrip = _trayMenu;
