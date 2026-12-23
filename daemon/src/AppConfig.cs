@@ -17,6 +17,7 @@ namespace PowerGuard.Daemon
         [DataMember] public bool AutoWakeEnabled { get; set; }
         [DataMember] public bool OnlyWakeIfSleptByScript { get; set; }
         [DataMember] public bool KeepAwakeOnAC { get; set; }
+        [DataMember] public bool KeepAwakeOnBattery { get; set; }
         [DataMember] public string KeepAwakeMode { get; set; }
         [DataMember] public string BackdropStyle { get; set; }
         [DataMember] public bool NotifyBeforeSleep { get; set; }
@@ -32,6 +33,7 @@ namespace PowerGuard.Daemon
             AutoWakeEnabled = true;
             OnlyWakeIfSleptByScript = true;
             KeepAwakeOnAC = true;
+            KeepAwakeOnBattery = false;
             KeepAwakeMode = "Display";
             BackdropStyle = "Acrylic";
             NotifyBeforeSleep = true;

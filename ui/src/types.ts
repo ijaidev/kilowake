@@ -40,6 +40,7 @@ export interface AppConfig {
   AutoWakeEnabled: boolean;
   OnlyWakeIfSleptByScript: boolean;
   KeepAwakeOnAC: boolean;
+  KeepAwakeOnBattery: boolean;
   KeepAwakeMode: 'Display' | 'Execution';
   BackdropStyle: BackdropStyle;
   NotifyBeforeSleep: boolean;

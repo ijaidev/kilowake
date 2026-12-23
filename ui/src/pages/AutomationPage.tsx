@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Bell, Moon, Play, ShieldCheck, Sun, Terminal, Zap } from 'lucide-react';
+import { BatteryCharging, Bell, Moon, Play, ShieldCheck, Sun, Terminal, Zap } from 'lucide-react';
 import type { AppConfig, DaemonState } from '../types';
 import {
   Divider,
@@ -207,7 +207,7 @@ export function AutomationPage({
             tooltip={{
               title: 'Keep Awake vs Power Controls',
               content:
-                'Holds a temporary Windows kernel PowerRequest while plugged in, overriding Idle Sleep without changing your saved Windows Power Controls. Automatically releases when unplugged.',
+                'Holds a temporary Windows kernel PowerRequest while plugged in, overriding Idle Sleep without changing your saved Windows Power Controls.',
             }}
             right={
               <Toggle
@@ -218,12 +218,34 @@ export function AutomationPage({
           />
           <Divider />
           <SettingRow
+            icon={<BatteryCharging size={15} strokeWidth={1.65} />}
+            title="Also Keep Awake on Battery"
+            hint={
+              cfg.AutoSleepEnabled
+                ? `Auto-releases for sleep at ≤ ${cfg.BatteryThresholdPercent}%`
+                : 'Auto-releases above critical battery floor'
+            }
+            dimmed={!cfg.KeepAwakeOnAC}
+            tooltip={{
+              title: 'Keep Awake on Battery (Auto-Sleep Safe)',
+              content:
+                'Extends Keep Awake while unplugged so you don\'t have to edit Windows\' idle timeouts. Automatically releases the moment battery reaches your Auto-Sleep threshold (or critical battery safety floor) so your laptop safely sleeps and wakes when AC returns.',
+            }}
+            right={
+              <Toggle
+                checked={cfg.KeepAwakeOnBattery}
+                onChange={(v) => onSaveConfig({ KeepAwakeOnBattery: v })}
+              />
+            }
+          />
+          <Divider />
+          <SettingRow
             title="Keep-Awake Mode"
             dimmed={!cfg.KeepAwakeOnAC}
             tooltip={{
               title: 'Screen + CPU vs Background',
               content:
-                'Screen + CPU keeps both display and apps awake on AC. Background lets Windows turn off the display on your Display Off timeout while keeping CPU, scripts, and downloads running normally.',
+                'Screen + CPU keeps both display and apps awake. Background lets Windows turn off the display on your Display Off timeout while keeping CPU, scripts, and downloads running normally.',
             }}
             right={
               <SegmentedControl

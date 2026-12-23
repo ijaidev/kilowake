@@ -399,25 +399,49 @@ namespace PowerGuard.Daemon
                     while (_batteryHistory.Count > 60) _batteryHistory.RemoveAt(0);
                 }
 
-                // 1. Named Kernel PowerRequest
-                // When OnlyWakeIfSleptByScript=true and the display is off from a manual sleep,
-                // do NOT acquire KeepAwake on AC attach (which would wake the screen).
+                // 1. Named Kernel PowerRequest (AC + optional Battery sub-setting)
+                // Safety guarantees:
+                //  - Never acquires Display/System request while screen is off from manual sleep.
+                //  - On Battery, ALWAYS releases at/below Auto-Sleep threshold AND above Windows Critical Battery safety floor.
+                int pct = snap.HasBattery ? snap.Percent : 100;
+                bool isSnoozed = (DateTime.Now < _snoozeUntil);
+                int critFloor = Math.Max(15, (_cachedWinSettings != null ? _cachedWinSettings.CriticalBatteryPercentDc : 15) + 3);
+
                 bool sleepingManually = (_displayState == 0) && !_inModernStandbySleep && !_keepAwakeActive;
-                bool suppressKeepAwake = sleepingManually && _config.OnlyWakeIfSleptByScript;
-                bool shouldKeep = _config.KeepAwakeOnAC && snap.IsOnAC && !suppressKeepAwake;
+                bool suppressAcWake = snap.IsOnAC && sleepingManually && _config.OnlyWakeIfSleptByScript;
+                bool suppressDcWake = snap.IsUnplugged && sleepingManually;
+
+                bool keepOnAc = _config.KeepAwakeOnAC && snap.IsOnAC && !suppressAcWake;
+                bool batterySafe = snap.HasBattery && (
+                    (_config.AutoSleepEnabled && !isSnoozed)
+                        ? (pct > _config.BatteryThresholdPercent && pct > critFloor)
+                        : (pct > critFloor)
+                );
+                bool keepOnBattery = _config.KeepAwakeOnAC
+                    && _config.KeepAwakeOnBattery
+                    && snap.IsUnplugged
+                    && !_inModernStandbySleep
+                    && _graceCountdown < 0
+                    && !suppressDcWake
+                    && batterySafe;
+
+                bool shouldKeep = keepOnAc || keepOnBattery;
                 string mode = _config.KeepAwakeMode;
                 if (shouldKeep != _keepAwakeActive || (shouldKeep && _keepAwakeAppliedMode != mode))
                 {
                     PowerEngine.SetKeepAwake(shouldKeep, mode);
                     _keepAwakeActive = shouldKeep;
                     _keepAwakeAppliedMode = shouldKeep ? mode : string.Empty;
-                    AppLogger.Log("Power", shouldKeep ? ("AC connected — holding kernel PowerRequest (" + mode + ").") : "Kernel PowerRequest released.", _config.EnableLogging);
+                    string logMsg = !shouldKeep
+                        ? "Kernel PowerRequest released."
+                        : (snap.IsOnAC
+                            ? ("AC connected — holding kernel PowerRequest (" + mode + ").")
+                            : string.Format("On battery ({0}%) — holding kernel PowerRequest ({1}) until <= {2}%.", pct, mode, _config.BatteryThresholdPercent));
+                    AppLogger.Log("Power", logMsg, _config.EnableLogging);
                 }
 
                 // 2. Tray tooltip & themed menu status update (icon stays consistent brand shield)
-                int pct = snap.HasBattery ? snap.Percent : 100;
                 _lastBatteryPct = pct;
-                bool isSnoozed = (DateTime.Now < _snoozeUntil);
 
                 if (_trayIcon != null)
                 {
@@ -500,7 +524,9 @@ namespace PowerGuard.Daemon
                 else
                 {
                     _graceCountdown = -1;
-                    _statusText = "Sleep <= " + _config.BatteryThresholdPercent + "%";
+                    _statusText = shouldKeep
+                        ? ("Awake · Sleep <= " + _config.BatteryThresholdPercent + "%")
+                        : ("Sleep <= " + _config.BatteryThresholdPercent + "%");
                     _statusTone = "amber";
                     SyncCountdownTimer();
                 }

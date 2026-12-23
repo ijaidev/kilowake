@@ -519,8 +519,8 @@ namespace PowerGuard.Daemon
                     Version = 0,
                     Flags = 1,
                     SimpleReasonString = (desired == "Display")
-                        ? "PowerGuard: Keeping system and display awake on AC power"
-                        : "PowerGuard: Keeping background execution active on AC power"
+                        ? "PowerGuard: Keeping system and display awake"
+                        : "PowerGuard: Keeping background execution active"
                 };
 
                 _powerReqHandle = PowerCreateRequest(ref ctx);

@@ -227,14 +227,19 @@ export function OverviewPage({
           meta={
             !cfg.KeepAwakeOnAC
               ? 'Off'
-              : cfg.KeepAwakeMode === 'Execution'
-                ? 'Background'
-                : 'Screen + CPU'
+              : cfg.KeepAwakeOnBattery
+                ? cfg.KeepAwakeMode === 'Execution'
+                  ? 'AC + Bat · Bg'
+                  : 'AC + Bat · Screen'
+                : cfg.KeepAwakeMode === 'Execution'
+                  ? 'AC · Background'
+                  : 'AC · Screen + CPU'
           }
           tooltip={{
-            title: 'Keep Awake (AC Power Only)',
-            content:
-              'Holds a temporary Windows kernel PowerRequest while plugged in, overriding idle sleep without editing your Windows Power Controls. Releases immediately on battery.',
+            title: cfg.KeepAwakeOnBattery ? 'Keep Awake (AC + Battery)' : 'Keep Awake (AC Power Only)',
+            content: cfg.KeepAwakeOnBattery
+              ? 'Holds a temporary Windows kernel PowerRequest on AC and battery without editing Windows Power Controls. Automatically yields to Auto-Sleep at your battery threshold.'
+              : 'Holds a temporary Windows kernel PowerRequest while plugged in, overriding idle sleep without editing your Windows Power Controls. Enable "Also Keep Awake on Battery" in Automation to extend it on battery.',
           }}
           checked={cfg.KeepAwakeOnAC}
           onChange={(v) => onSaveConfig({ KeepAwakeOnAC: v })}
