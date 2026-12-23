@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Keep Awake on Battery (Auto-Sleep Safe):** Added an optional **Also Keep Awake on Battery** sub-setting under **Automation → Wake & Continuity → Keep Awake on AC** so you can keep your laptop awake on battery without modifying Windows' idle timeouts. Automatically yields to PowerGuard's low-battery Auto-Sleep threshold (and a hardware critical-battery safety floor) so your laptop safely enters Modern Standby and wakes when AC returns.
+- **Loading States for Slow Actions:** Added spinning `Opening...` / `Optimizing...` loading states and instant toast feedback on the **Report / HTML Report** and **Optimize All** buttons while Windows generates the battery report.
 
 ### Changed
 - **Manual Sleep Stays Asleep on AC (Default ON):** Made `Only Wake After Auto-Sleep` enabled by default under **Automation → Wake & Continuity** and fixed manual sleep paths (`Sleep Now`, UI `Sleep`, Start Menu / Lid / Power button via `PBT_APMSUSPEND`) plus `KeepAwakeOnAC` so plugging in AC power while manually asleep never wakes the display unless you explicitly turn that toggle off.

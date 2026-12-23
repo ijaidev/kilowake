@@ -28,6 +28,7 @@ export function App() {
   );
   const [toast, setToast] = useState<string>('');
   const [busyPassword, setBusyPassword] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -162,9 +163,18 @@ export function App() {
 
   const handleAction = useCallback(
     async (action: string, minutes?: number) => {
-      const res = await api.runAction(action, minutes);
-      if (res.message) showToast(res.message);
-      refreshState();
+      const trackBusy = action === 'battery-report' || action === 'optimize-all';
+      if (trackBusy) {
+        setBusyAction(action);
+        if (action === 'battery-report') showToast('Generating battery report...');
+      }
+      try {
+        const res = await api.runAction(action, minutes);
+        if (res.message) showToast(res.message);
+      } finally {
+        if (trackBusy) setBusyAction((curr) => (curr === action ? null : curr));
+        refreshState();
+      }
     },
     [refreshState, showToast],
   );
@@ -280,6 +290,7 @@ export function App() {
                     onSetWakePassword={handleSetWakePassword}
                     onAction={handleAction}
                     busyPassword={busyPassword}
+                    busyAction={busyAction}
                   />
                 )}
                 {page === 'automation' && (
@@ -301,7 +312,9 @@ export function App() {
                     busyPassword={busyPassword}
                   />
                 )}
-                {page === 'health' && <HealthPage state={state} onAction={handleAction} />}
+                {page === 'health' && (
+                  <HealthPage state={state} onAction={handleAction} busyAction={busyAction} />
+                )}
                 {page === 'history' && <HistoryPage state={state} onAction={handleAction} />}
               </div>
             </AnimatePresence>

@@ -8,6 +8,7 @@ import {
   Gauge,
   HeartPulse,
   Info,
+  Loader2,
   Moon,
   Wrench,
 } from 'lucide-react';
@@ -24,9 +25,11 @@ import { Tooltip } from '../components/Tooltip';
 export function HealthPage({
   state,
   onAction,
+  busyAction,
 }: {
   state: DaemonState;
   onAction: (action: string) => void;
+  busyAction: string | null;
 }) {
   const { telemetry: t, hardware: hw, health: h } = state;
 
@@ -165,9 +168,17 @@ export function HealthPage({
             <span className="text-[13px] font-medium text-zinc-200">Quick Diagnostics</span>
             <div className="flex items-center gap-2.5">
               <Tooltip content="Applies all recommended Windows settings for reliable Wake-on-AC (Battery Hibernate = Never, AC Unattended Sleep = Never, and arms Event 105).">
-                <GlassButton variant="primary" onClick={() => onAction('optimize-all')}>
-                  <Wrench size={13.5} strokeWidth={1.8} />
-                  Optimize All
+                <GlassButton
+                  variant="primary"
+                  disabled={busyAction === 'optimize-all'}
+                  onClick={() => onAction('optimize-all')}
+                >
+                  {busyAction === 'optimize-all' ? (
+                    <Loader2 size={13.5} strokeWidth={2} className="animate-spin" />
+                  ) : (
+                    <Wrench size={13.5} strokeWidth={1.8} />
+                  )}
+                  {busyAction === 'optimize-all' ? 'Optimizing...' : 'Optimize All'}
                 </GlassButton>
               </Tooltip>
               <Tooltip content="Enters Modern Standby in 3 seconds so you can test AC reconnect wake immediately without waiting for low battery.">
@@ -179,9 +190,16 @@ export function HealthPage({
                 </GlassButton>
               </Tooltip>
               <Tooltip content="Generates and opens Windows' official HTML battery capacity and drain history report.">
-                <GlassButton onClick={() => onAction('battery-report')}>
-                  <FileText size={13.5} strokeWidth={1.65} />
-                  HTML Report
+                <GlassButton
+                  disabled={busyAction === 'battery-report'}
+                  onClick={() => onAction('battery-report')}
+                >
+                  {busyAction === 'battery-report' ? (
+                    <Loader2 size={13.5} strokeWidth={1.9} className="animate-spin" />
+                  ) : (
+                    <FileText size={13.5} strokeWidth={1.65} />
+                  )}
+                  {busyAction === 'battery-report' ? 'Opening...' : 'HTML Report'}
                 </GlassButton>
               </Tooltip>
             </div>

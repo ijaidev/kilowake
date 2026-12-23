@@ -6,6 +6,7 @@ import {
   Gauge,
   Info,
   Leaf,
+  Loader2,
   Lock,
   MonitorOff,
   Moon,
@@ -33,6 +34,7 @@ export function OverviewPage({
   onSetWakePassword,
   onAction,
   busyPassword,
+  busyAction,
 }: {
   state: DaemonState;
   onSaveConfig: (patch: Partial<AppConfig>) => void;
@@ -41,6 +43,7 @@ export function OverviewPage({
   onSetWakePassword: (require: boolean) => void;
   onAction: (action: string, minutes?: number) => void;
   busyPassword: boolean;
+  busyAction: string | null;
 }) {
   const { telemetry: t, hardware: hw, config: cfg, windowsSettings: ws } = state;
   const isSnoozed = state.snoozeRemainingMin > 0;
@@ -309,9 +312,17 @@ export function OverviewPage({
           content="Generates and opens Windows' official HTML battery usage & capacity report."
           className="w-full"
         >
-          <GlassButton onClick={() => onAction('battery-report')} className="w-full py-2.5">
-            <FileText size={14} strokeWidth={1.65} />
-            Report
+          <GlassButton
+            disabled={busyAction === 'battery-report'}
+            onClick={() => onAction('battery-report')}
+            className="w-full py-2.5"
+          >
+            {busyAction === 'battery-report' ? (
+              <Loader2 size={14} strokeWidth={1.9} className="animate-spin" />
+            ) : (
+              <FileText size={14} strokeWidth={1.65} />
+            )}
+            {busyAction === 'battery-report' ? 'Opening...' : 'Report'}
           </GlassButton>
         </Tooltip>
       </motion.div>
