@@ -114,6 +114,7 @@ namespace PowerGuard.Daemon
         public const string WakeTaskName = "BatteryAutoSleep_WakeOnAC";
 
         public const int WM_POWERBROADCAST = 0x0218;
+        public const int PBT_APMSUSPEND = 0x0004;
         public const int PBT_APMRESUMESUSPEND = 0x0007;
         public const int PBT_APMRESUMEAUTOMATIC = 0x0012;
         public const int PBT_POWERSETTINGCHANGE = 0x8013;
@@ -554,10 +555,11 @@ namespace PowerGuard.Daemon
             _activePowerReqMode = "None";
         }
 
-        public static bool TriggerSleep(IntPtr hwnd, int currentBatteryPercent)
+        public static bool TriggerSleep(IntPtr hwnd, int currentBatteryPercent, bool isAutoSleep)
         {
             SetKeepAwake(false, "Display");
-            SleepSessionStore.WriteSleepMarker(DateTime.Now, currentBatteryPercent);
+            if (isAutoSleep) SleepSessionStore.WriteSleepMarker(DateTime.Now, currentBatteryPercent);
+            else SleepSessionStore.ClearSleepMarker();
             if (IsModernStandby())
             {
                 IntPtr target = (hwnd != IntPtr.Zero) ? hwnd : HWND_BROADCAST;

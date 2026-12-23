@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Bell, Moon, Play, Sun, Terminal, Zap } from 'lucide-react';
+import { Bell, Moon, Play, ShieldCheck, Sun, Terminal, Zap } from 'lucide-react';
 import type { AppConfig, DaemonState } from '../types';
 import {
   Divider,
@@ -184,12 +184,14 @@ export function AutomationPage({
           />
           <Divider />
           <SettingRow
+            icon={<ShieldCheck size={15} strokeWidth={1.65} />}
             title="Only Wake After Auto-Sleep"
+            hint="Manual sleep stays asleep on AC"
             dimmed={!cfg.AutoWakeEnabled}
             tooltip={{
-              title: 'Only Wake After Auto-Sleep',
+              title: 'Ignore Manual Sleep on AC (Default ON)',
               content:
-                'Only runs wake actions if PowerGuard put the laptop to sleep. If you manually slept the laptop, plugging in AC will leave it sleeping.',
+                'When ON, plugging in AC only wakes the laptop if PowerGuard\'s low-battery Auto-Sleep put it to sleep. Manual sleep (Start Menu, lid close, power button, or Sleep Now) stays asleep while charging. Turn OFF to wake on AC from any sleep.',
             }}
             right={
               <Toggle

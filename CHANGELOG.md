@@ -8,8 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Manual Sleep Stays Asleep on AC (Default ON):** Made `Only Wake After Auto-Sleep` enabled by default under **Automation → Wake & Continuity** and fixed manual sleep paths (`Sleep Now`, UI `Sleep`, Start Menu / Lid / Power button via `PBT_APMSUSPEND`) plus `KeepAwakeOnAC` so plugging in AC power while manually asleep never wakes the display unless you explicitly turn that toggle off.
 - **Unified Brand Icon Everywhere:** Windows system tray (`NotifyIcon`), taskbar, Start Menu, Desktop shortcut, installer, and app UI now all share the exact same curved PowerGuard shield + lightning icon (including native 20×20 / 24×24 DPI sizes for crisp tray rendering).
-- **Dark Liquid Glass System Tray Menu:** Replaced the default WinForms context menu with a custom Windows 11 DWM rounded dark glass menu featuring a live battery/status header card, monochrome vector icons, rounded pill hover highlights, quick Sleep & Display Off actions, and themed submenus.
+- **Dark Liquid Glass System Tray Menu:** Replaced the default WinForms context menu with a custom Windows 11 DWM rounded dark glass menu (opened on both single left-click and right-click) featuring a seamless full-bleed live battery/status header, monochrome vector icons, symmetrical hover pills, quick Sleep & Display Off actions, and themed submenus.
 
 ## [0.1.0] - 2026-12-23
 

@@ -30,7 +30,7 @@ namespace PowerGuard.Daemon
             GracePeriodSeconds = 10;
             PostWakeCooldownSeconds = 60;
             AutoWakeEnabled = true;
-            OnlyWakeIfSleptByScript = false;
+            OnlyWakeIfSleptByScript = true;
             KeepAwakeOnAC = true;
             KeepAwakeMode = "Display";
             BackdropStyle = "Acrylic";
@@ -104,6 +104,7 @@ namespace PowerGuard.Daemon
 
                     if (json.IndexOf("AutoSleepEnabled", StringComparison.OrdinalIgnoreCase) < 0) loaded.AutoSleepEnabled = true;
                     if (json.IndexOf("AutoWakeEnabled", StringComparison.OrdinalIgnoreCase) < 0) loaded.AutoWakeEnabled = true;
+                    if (json.IndexOf("OnlyWakeIfSleptByScript", StringComparison.OrdinalIgnoreCase) < 0) loaded.OnlyWakeIfSleptByScript = true;
                     if (json.IndexOf("KeepAwakeOnAC", StringComparison.OrdinalIgnoreCase) < 0) loaded.KeepAwakeOnAC = true;
                     if (json.IndexOf("NotifyBeforeSleep", StringComparison.OrdinalIgnoreCase) < 0) loaded.NotifyBeforeSleep = true;
                     if (string.IsNullOrEmpty(loaded.KeepAwakeMode) || (loaded.KeepAwakeMode != "Display" && loaded.KeepAwakeMode != "Execution"))

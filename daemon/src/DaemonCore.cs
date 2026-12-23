@@ -235,8 +235,8 @@ namespace PowerGuard.Daemon
                 BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
                 AppLogger.Log("Power", "Manual Modern Standby triggered from tray.", _config.EnableLogging);
                 _keepAwakeActive = false;
-                _inModernStandbySleep = PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent);
-                _sleepStartInputTick = PowerEngine.GetLastInputTick();
+                _inModernStandbySleep = false;
+                PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent, false);
                 SyncCountdownTimer();
             });
 
@@ -280,7 +280,22 @@ namespace PowerGuard.Daemon
 
         private void OnPowerBroadcast(int wParam, IntPtr lParam)
         {
-            if (wParam == PowerEngine.PBT_APMRESUMESUSPEND || wParam == PowerEngine.PBT_APMRESUMEAUTOMATIC)
+            if (wParam == PowerEngine.PBT_APMSUSPEND)
+            {
+                // If user manually put the system to sleep, clear any stale auto-sleep marker
+                // and release KeepAwake so plugging in AC won't wake a manual sleep.
+                if (!_inModernStandbySleep)
+                {
+                    SleepSessionStore.ClearSleepMarker();
+                    if (_keepAwakeActive)
+                    {
+                        PowerEngine.SetKeepAwake(false, "Display");
+                        _keepAwakeActive = false;
+                        _keepAwakeAppliedMode = string.Empty;
+                    }
+                }
+            }
+            else if (wParam == PowerEngine.PBT_APMRESUMESUSPEND || wParam == PowerEngine.PBT_APMRESUMEAUTOMATIC)
             {
                 OnSystemResumed("KernelResume");
             }
@@ -300,7 +315,11 @@ namespace PowerGuard.Daemon
                     {
                         int prev = _displayState;
                         _displayState = hdr.Data;
-                        if (prev == 0 && _displayState == 1 && _inModernStandbySleep) OnSystemResumed("DisplayWake");
+                        if (prev == 0 && _displayState == 1)
+                        {
+                            if (_inModernStandbySleep) OnSystemResumed("DisplayWake");
+                            else EvaluatePowerState(true);
+                        }
                     }
                     else if (hdr.PowerSetting == PowerEngine.GUID_LIDSWITCH_STATE_CHANGE) _lidOpen = (hdr.Data != 0);
                     else if (hdr.PowerSetting == PowerEngine.GUID_POWER_SAVING_STATUS) _energySaverOn = (hdr.Data != 0);
@@ -346,7 +365,7 @@ namespace PowerGuard.Daemon
                 BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
                 AppLogger.Log("Health", "Running user-initiated Modern Standby test...", _config.EnableLogging);
                 _keepAwakeActive = false;
-                _inModernStandbySleep = PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent);
+                _inModernStandbySleep = PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent, true);
                 _sleepStartInputTick = PowerEngine.GetLastInputTick();
                 SyncCountdownTimer();
                 return;
@@ -381,7 +400,11 @@ namespace PowerGuard.Daemon
                 }
 
                 // 1. Named Kernel PowerRequest
-                bool shouldKeep = _config.KeepAwakeOnAC && snap.IsOnAC;
+                // When OnlyWakeIfSleptByScript=true and the display is off from a manual sleep,
+                // do NOT acquire KeepAwake on AC attach (which would wake the screen).
+                bool sleepingManually = (_displayState == 0) && !_inModernStandbySleep && !_keepAwakeActive;
+                bool suppressKeepAwake = sleepingManually && _config.OnlyWakeIfSleptByScript;
+                bool shouldKeep = _config.KeepAwakeOnAC && snap.IsOnAC && !suppressKeepAwake;
                 string mode = _config.KeepAwakeMode;
                 if (shouldKeep != _keepAwakeActive || (shouldKeep && _keepAwakeAppliedMode != mode))
                 {
@@ -464,7 +487,7 @@ namespace PowerGuard.Daemon
                     _graceCountdown = -1;
                     AppLogger.Log("Monitor", string.Format("Entering {0} (Unplugged, Battery={1}%).", PowerEngine.IsModernStandby() ? "Modern Standby (S0)" : "Sleep (S3)", pct), _config.EnableLogging);
                     _keepAwakeActive = false;
-                    bool isModern = PowerEngine.TriggerSleep(_msgForm.Handle, pct);
+                    bool isModern = PowerEngine.TriggerSleep(_msgForm.Handle, pct, true);
                     if (isModern)
                     {
                         _inModernStandbySleep = true;
@@ -652,8 +675,8 @@ namespace PowerGuard.Daemon
                 BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
                 AppLogger.Log("Power", "Manual Modern Standby triggered from UI.", _config.EnableLogging);
                 _keepAwakeActive = false;
-                _inModernStandbySleep = PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent);
-                _sleepStartInputTick = PowerEngine.GetLastInputTick();
+                _inModernStandbySleep = false;
+                PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent, false);
                 SyncCountdownTimer();
                 return new SimpleResp { ok = true, message = "Entering Modern Standby" };
             }
