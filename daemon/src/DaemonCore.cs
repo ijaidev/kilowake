@@ -7,6 +7,7 @@ using System.Drawing.Text;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Security.Cryptography;
@@ -187,6 +188,18 @@ namespace PowerGuard.Daemon
         {
             _trayIcon = new NotifyIcon { Text = "PowerGuard", Visible = true };
             _trayIcon.Icon = BrandIconRenderer.CreateBrandTrayIcon();
+            _trayIcon.MouseUp += delegate(object sender, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    try
+                    {
+                        MethodInfo mi = typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic);
+                        if (mi != null) mi.Invoke(_trayIcon, null);
+                    }
+                    catch { }
+                }
+            };
             _trayIcon.DoubleClick += delegate { LaunchUiWindow(); };
             _trayIcon.BalloonTipClicked += delegate { LaunchUiWindow(); };
 

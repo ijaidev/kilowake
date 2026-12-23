@@ -93,10 +93,25 @@ namespace PowerGuard.Daemon
         }
     }
 
+    internal sealed class TrayHeaderState
+    {
+        public int BatteryPct = 100;
+        public string StatusText = "Monitoring";
+        public Color ToneColor = Color.FromArgb(52, 211, 153);
+    }
+
+    internal sealed class GlassItemMeta
+    {
+        public string IconKind { get; set; }
+        public bool IsDanger { get; set; }
+        public bool IsBold { get; set; }
+        public bool IsHeader { get; set; }
+    }
+
     /// <summary>
-    /// Native Dark Liquid Glass Windows 11 ContextMenuStrip with symmetrical edge-to-edge layout,
-    /// DWM rounded corners, live full-width status header card, rounded pill hover states, and crisp monochrome icons.
-    /// Zero WebView2 overhead (~0 MB extra RAM, opens instantaneously).
+    /// Native Dark Liquid Glass Windows 11 ContextMenuStrip with zero-seam full-bleed header banner,
+    /// DWM rounded corners, symmetrical rounded hover pills, and crisp monochrome icons.
+    /// Renders directly on the ToolStrip surface (no child ToolStripControlHost offset artifacts).
     /// </summary>
     public sealed class GlassTrayMenu : ContextMenuStrip
     {
@@ -107,14 +122,17 @@ namespace PowerGuard.Daemon
         [DllImport("dwmapi.dll", PreserveSig = true)]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-        private readonly TrayStatusHeader _header;
+        private readonly TrayHeaderState _headerState = new TrayHeaderState();
+        private readonly ToolStripMenuItem _headerItem;
         private readonly int _pad;
         private readonly int _menuWidth;
+        private readonly int _headerHeight;
 
         public GlassTrayMenu()
         {
             _pad = ScalePx(8);
             _menuWidth = ScalePx(256);
+            _headerHeight = ScalePx(60);
 
             ShowImageMargin = false;
             ShowCheckMargin = false;
@@ -125,16 +143,25 @@ namespace PowerGuard.Daemon
             ForeColor = Color.FromArgb(236, 236, 240);
             Padding = new Padding(0, 0, 0, _pad);
             Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            Renderer = new GlassMenuRenderer(_pad, ScalePx(60));
+            Renderer = new GlassMenuRenderer(_pad, _headerHeight, _headerState);
 
-            _header = new TrayStatusHeader(_menuWidth, _pad);
-            Items.Add(_header);
+            // Native non-interactive header item rendered seamlessly directly onto the ToolStrip surface
+            _headerItem = new ToolStripMenuItem(string.Empty);
+            _headerItem.Enabled = false;
+            _headerItem.Tag = new GlassItemMeta { IsHeader = true };
+            _headerItem.AutoSize = false;
+            _headerItem.Padding = Padding.Empty;
+            _headerItem.Margin = new Padding(0, 0, 0, ScalePx(6));
+            _headerItem.Size = new Size(_menuWidth, _headerHeight);
+            Items.Add(_headerItem);
             RecalculateMenuSize();
         }
 
         public void UpdateStatus(int batteryPct, string statusText, Color toneColor)
         {
-            _header.UpdateState(batteryPct, statusText, toneColor);
+            _headerState.BatteryPct = batteryPct;
+            _headerState.StatusText = statusText ?? "Monitoring";
+            _headerState.ToneColor = toneColor;
             Invalidate();
         }
 
@@ -179,7 +206,7 @@ namespace PowerGuard.Daemon
                 sub.BackColor = Color.FromArgb(14, 16, 22);
                 sub.ForeColor = Color.FromArgb(236, 236, 240);
                 sub.Padding = new Padding(0, subPad, 0, subPad);
-                sub.Renderer = new GlassMenuRenderer(subPad, 0);
+                sub.Renderer = new GlassMenuRenderer(subPad, 0, null);
                 sub.HandleCreated += delegate { ApplyWin11WindowChrome(sub.Handle); };
                 sub.Opening += delegate
                 {
@@ -273,97 +300,73 @@ namespace PowerGuard.Daemon
         }
     }
 
-    internal sealed class GlassItemMeta
+    internal sealed class GlassMenuRenderer : ToolStripProfessionalRenderer
     {
-        public string IconKind { get; set; }
-        public bool IsDanger { get; set; }
-        public bool IsBold { get; set; }
-    }
+        private readonly int _pad;
+        private readonly int _headerHeight;
+        private readonly TrayHeaderState _headerState;
 
-    /// <summary>
-    /// Full-width live status header card rendered cleanly across the top of the tray menu.
-    /// </summary>
-    /// <summary>
-    /// Full-bleed edge-to-edge elevated glass header band across the top of the tray menu (no double box border).
-    /// </summary>
-    internal sealed class TrayStatusHeader : ToolStripControlHost
-    {
-        private readonly HeaderPanel _panel;
-
-        public TrayStatusHeader(int menuWidth, int pad) : base(new HeaderPanel(menuWidth, pad))
+        public GlassMenuRenderer(int pad, int headerHeight, TrayHeaderState headerState)
+            : base(new GlassColorTable())
         {
-            _panel = (HeaderPanel)Control;
-            Margin = new Padding(0, 0, 0, GlassTrayMenu.ScalePx(6));
-            Padding = Padding.Empty;
-            AutoSize = false;
-            Size = new Size(menuWidth, GlassTrayMenu.ScalePx(60));
+            _pad = pad;
+            _headerHeight = headerHeight;
+            _headerState = headerState;
         }
 
-        public void UpdateState(int pct, string status, Color tone)
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
-            _panel.BatteryPct = pct;
-            _panel.StatusText = status ?? "Monitoring";
-            _panel.ToneColor = tone;
-            _panel.Invalidate();
-        }
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-        private sealed class HeaderPanel : Control
-        {
-            private readonly int _pad;
-            public int BatteryPct = 100;
-            public string StatusText = "Monitoring";
-            public Color ToneColor = Color.FromArgb(52, 211, 153);
-
-            public HeaderPanel(int width, int pad)
+            // Deep obsidian menu canvas
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(14, 16, 22)))
             {
-                _pad = pad;
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
-                BackColor = Color.FromArgb(20, 23, 31);
-                Size = new Size(width, GlassTrayMenu.ScalePx(60));
+                g.FillRectangle(bg, e.AffectedBounds);
             }
 
-            protected override void OnPaint(PaintEventArgs e)
+            // Seamless full-bleed top header band painted directly from x=0..Width, y=0.._headerHeight
+            if (_headerHeight > 0 && _headerState != null)
             {
-                Graphics g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+                int w = e.ToolStrip.Width;
+                int h = _headerHeight;
+                Rectangle hdr = new Rectangle(0, 0, w, h);
 
-                // Full-width edge-to-edge elevated glass surface
-                Rectangle full = new Rectangle(0, 0, Width, Height);
                 using (LinearGradientBrush fill = new LinearGradientBrush(
-                    full,
+                    hdr,
                     Color.FromArgb(255, 27, 31, 42),
                     Color.FromArgb(255, 19, 22, 30),
                     LinearGradientMode.Vertical))
                 {
-                    g.FillRectangle(fill, full);
+                    g.FillRectangle(fill, hdr);
                 }
 
-                // Crisp full-width bottom hairline divider
+                // Single continuous 1px bottom hairline from x=0 to w (zero seams!)
                 using (Pen div = new Pen(Color.FromArgb(28, 255, 255, 255), 1f))
                 {
-                    g.DrawLine(div, 0, Height - 1, Width, Height - 1);
+                    g.DrawLine(div, 0, h - 1, w, h - 1);
                 }
 
-                // Crisp PowerGuard brand shield icon aligned cleanly above menu icons
+                // Crisp PowerGuard shield logo aligned directly above menu icons
                 int logoSz = GlassTrayMenu.ScalePx(24);
-                int lx = _pad + GlassTrayMenu.ScalePx(5);
-                int ly = (Height - 1 - logoSz) / 2;
+                int lx = _pad + GlassTrayMenu.ScalePx(9);
+                int ly = (h - 1 - logoSz) / 2;
                 BrandIconRenderer.DrawShieldLogo(g, lx, ly, logoSz);
 
-                // Battery % pill aligned cleanly on right axis
-                string pctStr = BatteryPct + "%";
+                // Battery % pill aligned cleanly on the right axis
+                string pctStr = _headerState.BatteryPct + "%";
                 Rectangle pillRect;
                 using (Font fPct = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold))
                 {
                     SizeF sz = g.MeasureString(pctStr, fPct);
                     int pillW = (int)Math.Ceiling(sz.Width) + GlassTrayMenu.ScalePx(14);
                     int pillH = GlassTrayMenu.ScalePx(22);
-                    pillRect = new Rectangle(Width - _pad - GlassTrayMenu.ScalePx(14) - pillW, (Height - 1 - pillH) / 2, pillW, pillH);
+                    pillRect = new Rectangle(w - _pad - GlassTrayMenu.ScalePx(9) - pillW, (h - 1 - pillH) / 2, pillW, pillH);
 
-                    using (GraphicsPath pill = GlassMenuRenderer.RoundedRect(pillRect, pillH / 2))
-                    using (SolidBrush pFill = new SolidBrush(Color.FromArgb(30, ToneColor)))
-                    using (Pen pBorder = new Pen(Color.FromArgb(85, ToneColor), 1f))
+                    using (GraphicsPath pill = RoundedRect(pillRect, pillH / 2))
+                    using (SolidBrush pFill = new SolidBrush(Color.FromArgb(30, _headerState.ToneColor)))
+                    using (Pen pBorder = new Pen(Color.FromArgb(85, _headerState.ToneColor), 1f))
                     using (SolidBrush pText = new SolidBrush(Color.FromArgb(244, 244, 248)))
                     using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                     {
@@ -373,7 +376,7 @@ namespace PowerGuard.Daemon
                     }
                 }
 
-                // Title & live status
+                // Brand name & live status dot/text
                 int tx = lx + logoSz + GlassTrayMenu.ScalePx(10);
                 int maxTextW = Math.Max(40, pillRect.Left - tx - GlassTrayMenu.ScalePx(8));
                 using (Font fTitle = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold))
@@ -385,7 +388,7 @@ namespace PowerGuard.Daemon
 
                     int dotSz = GlassTrayMenu.ScalePx(6);
                     int dotY = GlassTrayMenu.ScalePx(35);
-                    using (SolidBrush bTone = new SolidBrush(ToneColor))
+                    using (SolidBrush bTone = new SolidBrush(_headerState.ToneColor))
                     {
                         g.FillEllipse(bTone, tx, dotY, dotSz, dotSz);
                     }
@@ -396,45 +399,8 @@ namespace PowerGuard.Daemon
                         GlassTrayMenu.ScalePx(16));
                     using (StringFormat sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
                     {
-                        g.DrawString(StatusText, fSub, bMuted, subRect, sf);
+                        g.DrawString(_headerState.StatusText, fSub, bMuted, subRect, sf);
                     }
-                }
-            }
-        }
-    }
-
-    internal sealed class GlassMenuRenderer : ToolStripProfessionalRenderer
-    {
-        private readonly int _pad;
-        private readonly int _headerHeight;
-
-        public GlassMenuRenderer(int pad, int headerHeight) : base(new GlassColorTable())
-        {
-            _pad = pad;
-            _headerHeight = headerHeight;
-        }
-
-        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(14, 16, 22)))
-            {
-                g.FillRectangle(bg, e.AffectedBounds);
-            }
-            if (_headerHeight > 0)
-            {
-                Rectangle hdr = new Rectangle(0, 0, e.ToolStrip.Width, _headerHeight);
-                using (LinearGradientBrush fill = new LinearGradientBrush(
-                    hdr,
-                    Color.FromArgb(255, 27, 31, 42),
-                    Color.FromArgb(255, 19, 22, 30),
-                    LinearGradientMode.Vertical))
-                {
-                    g.FillRectangle(fill, hdr);
-                }
-                using (Pen div = new Pen(Color.FromArgb(28, 255, 255, 255), 1f))
-                {
-                    g.DrawLine(div, 0, _headerHeight - 1, e.ToolStrip.Width, _headerHeight - 1);
                 }
             }
         }
@@ -455,10 +421,11 @@ namespace PowerGuard.Daemon
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            if (!e.Item.Selected || !e.Item.Enabled) return;
             GlassItemMeta meta = e.Item.Tag as GlassItemMeta;
-            bool danger = meta != null && meta.IsDanger;
+            if (meta != null && meta.IsHeader) return;
+            if (!e.Item.Selected || !e.Item.Enabled) return;
 
+            bool danger = meta != null && meta.IsDanger;
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
@@ -474,11 +441,13 @@ namespace PowerGuard.Daemon
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
+            GlassItemMeta meta = e.Item.Tag as GlassItemMeta;
+            if (meta != null && meta.IsHeader) return;
+
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-            GlassItemMeta meta = e.Item.Tag as GlassItemMeta;
             bool danger = meta != null && meta.IsDanger;
             string iconKind = meta != null ? meta.IconKind : null;
             ToolStripMenuItem mi = e.Item as ToolStripMenuItem;
