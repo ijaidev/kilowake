@@ -22,7 +22,7 @@ Releases are driven automatically by [`CHANGELOG.md`](./CHANGELOG.md):
 1. Add upcoming changes under `## [Unreleased]`.
 2. Move them into a new top SemVer section (`## [X.Y.Z] - YYYY-MM-DD`) — or run:
    ```powershell
-   .\scripts\release.ps1 -PromoteVersion 4.3.0
+   .\scripts\release.ps1 -PromoteVersion 0.2.0
    ```
 3. Push to `main`. GitHub Actions (`.github/workflows/release.yml`) automatically:
    - Validates SemVer format, non-empty release notes, strict monotonicity (`new > latest tag`), and tag/release uniqueness.

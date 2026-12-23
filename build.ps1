@@ -40,7 +40,7 @@ if (-not $Version) {
         $m = [regex]::Match((Get-Content -LiteralPath $changelogPath -Raw), '(?m)^## \[(\d+\.\d+\.\d+)\]')
         if ($m.Success) { $Version = $m.Groups[1].Value }
     }
-    if (-not $Version) { $Version = '4.2.0' }
+    if (-not $Version) { $Version = '0.1.0' }
 }
 $Version = $Version.Trim().TrimStart('v')
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {

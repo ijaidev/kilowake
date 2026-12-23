@@ -78,7 +78,7 @@ namespace PowerGuard.Setup
                 if (ver != null) return string.Format("{0}.{1}.{2}", ver.Major, ver.Minor, ver.Build);
             }
             catch { }
-            return "4.2.0";
+            return "0.1.0";
         }
 
         [STAThread]
@@ -238,14 +238,10 @@ namespace PowerGuard.Setup
                 RunHidden("powercfg.exe", "/setactive SCHEME_CURRENT");
             }
 
-            progress(96, "Starting PowerGuard...");
+            progress(96, "Finalizing...");
             if (opts.LaunchAfter && File.Exists(mainExe))
             {
                 Process.Start(new ProcessStartInfo { FileName = mainExe, WorkingDirectory = installDir, UseShellExecute = true });
-            }
-            else if (opts.StartAtLogin && File.Exists(daemonExe))
-            {
-                Process.Start(new ProcessStartInfo { FileName = daemonExe, Arguments = "--tray", WorkingDirectory = installDir, UseShellExecute = true });
             }
 
             progress(100, "PowerGuard v" + version + " installed successfully.");
