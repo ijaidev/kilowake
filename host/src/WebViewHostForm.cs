@@ -61,8 +61,8 @@ namespace PowerGuard.Host
             {
                 dpiScale = Math.Max(1.0f, dg.DpiX / 96.0f);
             }
-            ClientSize = new Size((int)Math.Round(960 * dpiScale), (int)Math.Round(612 * dpiScale));
-            MinimumSize = new Size((int)Math.Round(880 * dpiScale), (int)Math.Round(560 * dpiScale));
+            ClientSize = new Size((int)Math.Round(1020 * dpiScale), (int)Math.Round(660 * dpiScale));
+            MinimumSize = new Size((int)Math.Round(940 * dpiScale), (int)Math.Round(600 * dpiScale));
             BackColor = Color.Black; // Required for DWM full-frame Acrylic/Mica glass
             DoubleBuffered = true;
             try { Icon = CreateAppIcon(); } catch { }
@@ -148,6 +148,7 @@ namespace PowerGuard.Host
                 _webView.CoreWebView2.NavigationCompleted += delegate
                 {
                     _webView.Visible = true;
+                    _webView.Focus();
                 };
 
                 _webView.CoreWebView2.Navigate("https://powerguard.app/index.html");

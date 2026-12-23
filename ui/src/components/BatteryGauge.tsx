@@ -1,18 +1,21 @@
 import { motion } from 'motion/react';
+import { AnimatedNumber } from './Controls';
 
 export function BatteryGauge({
   percent,
   threshold,
   tone,
   caption,
+  charging = false,
 }: {
   percent: number;
   threshold: number;
   tone: 'emerald' | 'amber' | 'rose' | 'white';
   caption: string;
+  charging?: boolean;
 }) {
-  const size = 114;
-  const stroke = 7;
+  const size = 128;
+  const stroke = 7.5;
   const r = (size - stroke) / 2;
   const cx = size / 2;
   const cy = size / 2;
@@ -28,25 +31,30 @@ export function BatteryGauge({
   };
   const strokeColor = colorMap[tone];
 
-  // Threshold pip coordinates on circumference (starting at 12 o'clock)
   const rad = (-90 + threshold * 3.6) * (Math.PI / 180);
   const px = cx + r * Math.cos(rad);
   const py = cy + r * Math.sin(rad);
 
   return (
-    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
-      {/* Subtle ambient glow behind active ring */}
+    <div
+      className="relative flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+    >
+      {/* Living breathing ambient glow behind ring */}
       <div
-        className="pointer-events-none absolute inset-3 rounded-full blur-xl opacity-20 transition-colors duration-500"
+        className={`pointer-events-none absolute inset-3 rounded-full blur-2xl transition-colors duration-700 ${
+          charging ? 'animate-ring-breathe' : 'opacity-20'
+        }`}
         style={{ background: strokeColor }}
       />
+
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
         <circle
           cx={cx}
           cy={cy}
           r={r}
           fill="none"
-          stroke="rgba(255,255,255,0.08)"
+          stroke="rgba(255,255,255,0.07)"
           strokeWidth={stroke}
         />
         <motion.circle
@@ -60,26 +68,36 @@ export function BatteryGauge({
           strokeDasharray={circumference}
           initial={{ strokeDashoffset: circumference }}
           animate={{ strokeDashoffset: offset }}
-          transition={{ type: 'spring', stiffness: 120, damping: 22 }}
+          transition={{ type: 'spring', stiffness: 110, damping: 20 }}
         />
       </svg>
 
-      {/* Threshold marker pip (in unrotated coordinate space) */}
+      {/* Sleep threshold pip on ring */}
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         className="pointer-events-none absolute inset-0"
       >
-        <circle cx={px} cy={py} r={3.4} fill="#FAFAFA" stroke="#090A0E" strokeWidth={1.6} />
+        <motion.circle
+          animate={{ cx: px, cy: py }}
+          transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+          r={3.8}
+          fill="#FAFAFA"
+          stroke="#090A0E"
+          strokeWidth={1.8}
+        />
       </svg>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="tabular text-[26px] font-semibold tracking-tight text-white leading-none">
-          {Math.round(clamped)}
-          <span className="text-[13px] font-normal text-zinc-400 ml-0.5">%</span>
-        </span>
-        <span className="mt-1 text-[9.5px] font-medium uppercase tracking-[0.12em] text-zinc-400">
+        <div className="flex items-baseline">
+          <AnimatedNumber
+            value={Math.round(clamped)}
+            className="text-[30px] font-semibold tracking-tight text-white leading-none"
+          />
+          <span className="text-[13px] font-medium text-zinc-400 ml-0.5">%</span>
+        </div>
+        <span className="mt-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
           {caption}
         </span>
       </div>

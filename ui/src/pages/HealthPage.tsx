@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import {
   AlertTriangle,
   BatteryCharging,
@@ -10,7 +11,13 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { DaemonState } from '../types';
-import { Divider, GlassButton } from '../components/Controls';
+import {
+  GlassButton,
+  SectionTitle,
+  SpotlightCard,
+  staggerContainer,
+  staggerItem,
+} from '../components/Controls';
 
 export function HealthPage({
   state,
@@ -23,146 +30,142 @@ export function HealthPage({
 
   const checks = [
     {
-      title: 'Modern Standby (S0 Low Power Idle)',
-      desc: 'ACPI EC stays responsive to AC attach while sleeping',
+      title: 'Modern Standby',
       ok: h.IsModernStandby,
-      badge: h.IsModernStandby ? 'Active (S0)' : 'Classic S3',
+      badge: h.IsModernStandby ? 'S0 Active' : 'Classic S3',
     },
     {
-      title: 'Wake-on-AC Event Trigger (ID 105)',
-      desc: 'Task Scheduler WakeToRun launches headless daemon --wake',
+      title: 'Wake-on-AC Task',
       ok: h.WakeTaskEnabled,
-      badge: h.WakeTaskEnabled ? 'Armed' : 'Disabled',
+      badge: h.WakeTaskEnabled ? 'Event 105 Armed' : 'Disabled',
     },
     {
-      title: 'Battery Hibernate Timeout',
-      desc: 'Never keeps outages in wakeable Modern Standby',
+      title: 'Battery Hibernate',
       ok: h.BatteryHibernateMinutes === 0,
       badge: h.BatteryHibernateMinutes === 0 ? 'Never' : `${h.BatteryHibernateMinutes}m`,
     },
     {
-      title: 'AC Unattended Sleep Timeout',
-      desc: 'Never prevents re-sleeping 2 min after automatic wake',
+      title: 'AC Unattended Sleep',
       ok: h.AcUnattendedSleepSeconds === 0,
       badge: h.AcUnattendedSleepSeconds === 0 ? 'Never' : `${h.AcUnattendedSleepSeconds}s`,
     },
     {
-      title: 'Named Kernel PowerRequest',
-      desc: 'Modern PowerCreateRequest visible in powercfg /requests',
+      title: 'Kernel PowerRequest',
       ok: state.activePowerRequestMode !== 'None' || t.IsUnplugged,
       badge:
         state.activePowerRequestMode === 'None'
-          ? 'Released (DC)'
-          : `Holding (${state.activePowerRequestMode})`,
+          ? 'Idle (Battery)'
+          : state.activePowerRequestMode,
     },
     {
-      title: 'Wakeup Lock Policy',
-      desc: 'CONSOLELOCK + Modern Standby DelayLockInterval',
+      title: 'Wakeup Lock',
       ok: true,
-      badge: h.RequirePasswordOnWake ? 'Lock ON' : 'Auto-Unlock',
+      badge: h.RequirePasswordOnWake ? 'Password ON' : 'Auto-Unlock',
     },
   ];
 
   return (
-    <div className="flex flex-col gap-3 pb-2">
-      {/* 4 Kernel IOCTL Battery Hardware Cards */}
-      <div className="grid grid-cols-4 gap-2.5">
-        <KpiCard
-          icon={<HeartPulse size={13} strokeWidth={1.8} className="text-emerald-400" />}
-          label="Battery Health"
-          value={hw.Available ? `${hw.HealthPercent.toFixed(1)}%` : 'N/A'}
-          sub={hw.Available ? `${hw.Chemistry} · ${hw.WearPercent.toFixed(1)}% wear` : 'No battery'}
-        />
-        <KpiCard
-          icon={<BatteryCharging size={13} strokeWidth={1.8} className="text-zinc-200" />}
-          label="Capacity"
-          value={
-            t.HasBattery
-              ? `${(t.RemainingCapacityMwh / 1000).toFixed(1)}/${(t.MaxCapacityMwh / 1000).toFixed(1)} Wh`
-              : 'AC Only'
-          }
-          sub={
-            hw.Available
-              ? `Design ${(hw.DesignedCapacityMwh / 1000).toFixed(1)} Wh${hw.CycleCount > 0 ? ` · ${hw.CycleCount} cyc` : ''}`
-              : '—'
-          }
-        />
-        <KpiCard
-          icon={<Gauge size={13} strokeWidth={1.8} className="text-amber-400" />}
-          label="Voltage & Rate"
-          value={hw.Available && hw.VoltageMv > 0 ? `${(hw.VoltageMv / 1000).toFixed(2)} V` : '—'}
-          sub={Math.abs(t.RateMw) > 200 ? `${t.Watts > 0 ? '+' : ''}${t.Watts.toFixed(1)} W live` : '0.0 W idle/hold'}
-        />
-        <KpiCard
-          icon={<Cpu size={13} strokeWidth={1.8} className="text-zinc-300" />}
-          label="Daemon & Lid"
-          value={`${state.daemonRamMb.toFixed(1)} MB`}
-          sub={`${state.lidOpen ? 'Lid Open' : 'Lid Closed'} · ${state.energySaverOn ? 'Saver' : '0% CPU'}`}
-        />
-      </div>
-
-      {/* 6-Point Readiness Checklist */}
-      <div className="glass-card rounded-xl px-4 py-2.5">
-        <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
-          Wake-on-AC Readiness Checks
+    <motion.div
+      variants={staggerContainer}
+      initial="hidden"
+      animate="show"
+      exit="exit"
+      className="flex flex-col gap-5"
+    >
+      {/* Hardware Telemetry Bento */}
+      <motion.section variants={staggerItem}>
+        <SectionTitle>{hw.Available ? `${hw.Manufacturer} · ${hw.DeviceName}` : 'Hardware'}</SectionTitle>
+        <div className="grid grid-cols-4 gap-3.5">
+          <KpiCard
+            icon={<HeartPulse size={14} strokeWidth={1.7} className="text-emerald-400" />}
+            label="Health"
+            value={hw.Available ? `${hw.HealthPercent.toFixed(1)}%` : 'N/A'}
+            sub={hw.Available ? `${hw.Chemistry} · ${hw.WearPercent.toFixed(0)}% wear` : '—'}
+          />
+          <KpiCard
+            icon={<BatteryCharging size={14} strokeWidth={1.7} className="text-zinc-200" />}
+            label="Capacity"
+            value={t.HasBattery ? `${(t.RemainingCapacityMwh / 1000).toFixed(1)} Wh` : 'AC'}
+            sub={
+              hw.Available
+                ? `of ${(hw.DesignedCapacityMwh / 1000).toFixed(1)} Wh design`
+                : '—'
+            }
+          />
+          <KpiCard
+            icon={<Gauge size={14} strokeWidth={1.7} className="text-amber-400" />}
+            label="Voltage"
+            value={hw.Available && hw.VoltageMv > 0 ? `${(hw.VoltageMv / 1000).toFixed(2)} V` : '—'}
+            sub={
+              Math.abs(t.RateMw) > 200
+                ? `${t.Watts > 0 ? '+' : ''}${t.Watts.toFixed(1)} W`
+                : '0.0 W idle'
+            }
+          />
+          <KpiCard
+            icon={<Cpu size={14} strokeWidth={1.7} className="text-zinc-300" />}
+            label="Daemon"
+            value={`${state.daemonRamMb.toFixed(1)} MB`}
+            sub={`${state.lidOpen ? 'Lid Open' : 'Lid Closed'} · 0% CPU`}
+          />
         </div>
-        {checks.map((c, idx) => (
-          <div key={c.title}>
-            {idx > 0 && <Divider />}
-            <div className="flex items-center justify-between gap-3 py-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {c.ok ? (
-                  <CheckCircle2 size={14.5} strokeWidth={1.8} className="text-emerald-400 shrink-0" />
-                ) : (
-                  <AlertTriangle size={14.5} strokeWidth={1.8} className="text-amber-400 shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-medium text-zinc-100 leading-tight">
-                    {c.title}
-                  </div>
-                  <div className="text-[10.8px] text-zinc-400 mt-0.5">{c.desc}</div>
+      </motion.section>
+
+      {/* Compact 2-Column Readiness Grid (Zero scroll!) */}
+      <motion.section variants={staggerItem}>
+        <SectionTitle>Wake-on-AC Readiness</SectionTitle>
+        <div className="grid grid-cols-2 gap-3">
+          {checks.map((c) => (
+            <SpotlightCard key={c.title} hoverable className="rounded-xl px-4 py-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {c.ok ? (
+                    <CheckCircle2 size={15} strokeWidth={1.75} className="text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertTriangle size={15} strokeWidth={1.75} className="text-amber-400 shrink-0" />
+                  )}
+                  <span className="text-[13px] font-medium text-zinc-100 truncate">{c.title}</span>
                 </div>
+                <span
+                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular ${
+                    c.ok
+                      ? 'bg-emerald-500/10 text-emerald-300 border-emerald-400/20'
+                      : 'bg-amber-500/12 text-amber-300 border-amber-400/20'
+                  }`}
+                >
+                  {c.badge}
+                </span>
               </div>
-              <span
-                className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular ${
-                  c.ok
-                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-400/20'
-                    : 'bg-amber-500/12 text-amber-300 border-amber-400/20'
-                }`}
-              >
-                {c.badge}
-              </span>
+            </SpotlightCard>
+          ))}
+        </div>
+      </motion.section>
+
+      {/* Clean Actions Footer */}
+      <motion.section variants={staggerItem}>
+        <SpotlightCard className="rounded-2xl px-5 py-4">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-[13px] font-medium text-zinc-200">Quick Diagnostics</span>
+            <div className="flex items-center gap-2.5">
+              <GlassButton variant="primary" onClick={() => onAction('optimize-all')}>
+                <Wrench size={13.5} strokeWidth={1.8} />
+                Optimize All
+              </GlassButton>
+              <GlassButton onClick={() => onAction('test-sleep')}>
+                <Moon size={13.5} strokeWidth={1.65} />
+                {state.testSleepCountdown > 0
+                  ? `Sleeping ${state.testSleepCountdown}s...`
+                  : 'Test Sleep (3s)'}
+              </GlassButton>
+              <GlassButton onClick={() => onAction('battery-report')}>
+                <FileText size={13.5} strokeWidth={1.65} />
+                HTML Report
+              </GlassButton>
             </div>
           </div>
-        ))}
-      </div>
-
-      {/* Action Bar */}
-      <div className="glass-card rounded-xl px-4 py-3 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[12.5px] font-medium text-zinc-100">Diagnostics &amp; Repair</div>
-          <div className="text-[11px] text-zinc-400">
-            Auto-fix Windows power policies, test standby, or open HTML report
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <GlassButton variant="primary" onClick={() => onAction('optimize-all')}>
-            <Wrench size={13} strokeWidth={1.9} />
-            Optimize All
-          </GlassButton>
-          <GlassButton onClick={() => onAction('test-sleep')}>
-            <Moon size={13} strokeWidth={1.7} />
-            {state.testSleepCountdown > 0
-              ? `Sleeping ${state.testSleepCountdown}s...`
-              : 'Test Sleep (3s)'}
-          </GlassButton>
-          <GlassButton onClick={() => onAction('battery-report')}>
-            <FileText size={13} strokeWidth={1.7} />
-            Report
-          </GlassButton>
-        </div>
-      </div>
-    </div>
+        </SpotlightCard>
+      </motion.section>
+    </motion.div>
   );
 }
 
@@ -178,15 +181,15 @@ function KpiCard({
   sub: string;
 }) {
   return (
-    <div className="glass-card rounded-xl px-3.5 py-3">
-      <div className="flex items-center gap-1.5 text-[9.5px] font-semibold uppercase tracking-[0.1em] text-zinc-400">
+    <SpotlightCard hoverable className="rounded-2xl px-4 py-4">
+      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-zinc-500">
         {icon}
-        <span className="truncate">{label}</span>
+        <span>{label}</span>
       </div>
-      <div className="tabular mt-1.5 text-[16px] font-semibold tracking-tight text-white">
+      <div className="tabular mt-2 text-[19px] font-semibold tracking-tight text-white">
         {value}
       </div>
-      <div className="tabular mt-0.5 text-[10.5px] text-zinc-400 truncate">{sub}</div>
-    </div>
+      <div className="tabular mt-1 text-[11px] text-zinc-400 truncate">{sub}</div>
+    </SpotlightCard>
   );
 }

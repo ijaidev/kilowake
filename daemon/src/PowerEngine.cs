@@ -736,17 +736,35 @@ namespace PowerGuard.Daemon
 
         public static bool IsScheduledTaskEnabled(string taskName)
         {
+            object svcObj = null, folderObj = null, taskObj = null;
             try
             {
                 Type t = Type.GetTypeFromProgID("Schedule.Service");
                 if (t == null) return false;
-                dynamic svc = Activator.CreateInstance(t);
+                svcObj = Activator.CreateInstance(t);
+                dynamic svc = svcObj;
                 svc.Connect();
-                dynamic folder = svc.GetFolder("\\");
-                dynamic task = folder.GetTask(taskName);
+                folderObj = svc.GetFolder("\\");
+                dynamic folder = folderObj;
+                taskObj = folder.GetTask(taskName);
+                dynamic task = taskObj;
                 return (bool)task.Enabled;
             }
             catch { return false; }
+            finally
+            {
+                ReleaseCom(taskObj);
+                ReleaseCom(folderObj);
+                ReleaseCom(svcObj);
+            }
+        }
+
+        private static void ReleaseCom(object o)
+        {
+            if (o != null && Marshal.IsComObject(o))
+            {
+                try { Marshal.FinalReleaseComObject(o); } catch { }
+            }
         }
 
         public static bool SetStartupTask(bool enabled, string daemonExePath)

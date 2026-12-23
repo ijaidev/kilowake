@@ -48,88 +48,79 @@ export function Sidebar({
             : 'bg-zinc-500';
 
   return (
-    <aside className="glass-sidebar flex w-[212px] shrink-0 flex-col justify-between p-3.5">
+    <aside className="glass-sidebar flex w-[224px] shrink-0 flex-col justify-between p-4">
       <div>
         {/* Brand */}
         <div
-          className="flex items-center gap-2.5 px-1.5 pt-1 pb-5 cursor-default"
+          className="flex items-center gap-3 px-2 pt-1.5 pb-7 cursor-default"
           onMouseDown={(e) => {
             if (e.button === 0) window.chrome?.webview?.postMessage({ type: 'drag' });
           }}
         >
           <BrandLogo size={30} />
-          <div className="leading-tight">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[14.5px] font-semibold tracking-tight text-white">PowerGuard</span>
-            </div>
-            <div className="text-[10.5px] text-zinc-500">Power Command</div>
-          </div>
+          <span className="text-[15.5px] font-semibold tracking-tight text-white">PowerGuard</span>
         </div>
 
         {/* Navigation Rail */}
-        <nav className="flex flex-col gap-0.5">
+        <nav className="flex flex-col gap-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activePage === item.id;
             return (
-              <button
+              <motion.button
                 key={item.id}
                 type="button"
+                whileTap={{ scale: 0.98 }}
                 onClick={() => onNavigate(item.id)}
-                className={`relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] transition-colors cursor-pointer ${
+                className={`relative flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
                   active ? 'text-white font-medium' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="sidebar-active"
-                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                    className="absolute inset-0 rounded-lg bg-white/[0.085] border border-white/[0.1] shadow-sm"
+                    transition={{ type: 'spring', stiffness: 480, damping: 34 }}
+                    className="absolute inset-0 rounded-[10px] bg-white/[0.085] border border-white/[0.1] shadow-sm"
                   />
                 )}
-                <Icon size={15} strokeWidth={1.7} className="relative z-10 shrink-0" />
+                <Icon size={15.5} strokeWidth={1.65} className="relative z-10 shrink-0" />
                 <span className="relative z-10">{item.label}</span>
-              </button>
+              </motion.button>
             );
           })}
         </nav>
       </div>
 
-      {/* Bottom Status + Glass Theme Switcher */}
-      <div className="flex flex-col gap-2.5">
-        <div className="glass-inset rounded-lg px-2.5 py-2">
+      {/* Bottom Compact Status & Material Picker */}
+      <div className="flex flex-col gap-3">
+        <div className="glass-inset rounded-xl px-3 py-2.5">
           <div className="flex items-center gap-2">
             <span className="relative flex h-2 w-2 shrink-0">
               <span
-                className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${dotColor}`}
+                className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-45 ${dotColor}`}
               />
               <span className={`relative inline-flex h-2 w-2 rounded-full ${dotColor}`} />
             </span>
-            <span className="truncate text-[11.5px] font-medium text-zinc-200">{statusText}</span>
+            <span className="truncate text-[12px] font-medium text-zinc-200">{statusText}</span>
           </div>
-          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500 tabular">
-            <Activity size={10} strokeWidth={1.8} />
-            <span>Daemon {daemonRamMb.toFixed(1)} MB · 0% idle</span>
+          <div className="mt-1.5 flex items-center gap-1.5 text-[10.5px] text-zinc-500 tabular">
+            <Activity size={11} strokeWidth={1.7} />
+            <span>{daemonRamMb.toFixed(1)} MB · 0% idle</span>
           </div>
         </div>
 
-        <div>
-          <div className="mb-1.5 px-0.5 text-[9.5px] font-medium uppercase tracking-[0.12em] text-zinc-500">
-            Material
-          </div>
-          <SegmentedControl
-            id="backdrop"
-            compact
-            fullWidth
-            value={backdrop}
-            onChange={onBackdropChange}
-            options={[
-              { value: 'Acrylic', label: 'Glass' },
-              { value: 'Mica', label: 'Mica' },
-              { value: 'Solid', label: 'Solid' },
-            ]}
-          />
-        </div>
+        <SegmentedControl
+          id="backdrop"
+          compact
+          fullWidth
+          value={backdrop}
+          onChange={onBackdropChange}
+          options={[
+            { value: 'Acrylic', label: 'Glass' },
+            { value: 'Mica', label: 'Mica' },
+            { value: 'Solid', label: 'Solid' },
+          ]}
+        />
       </div>
     </aside>
   );

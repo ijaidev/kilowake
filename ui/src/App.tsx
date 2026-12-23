@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Minus, X } from 'lucide-react';
+import { Check, Minus, X } from 'lucide-react';
 import type { AppConfig, BackdropStyle, DaemonState, PageId } from './types';
 import { api, hostWindow } from './api';
 import { Sidebar } from './components/Sidebar';
@@ -10,13 +10,15 @@ import { PowerControlsPage } from './pages/PowerControlsPage';
 import { HealthPage } from './pages/HealthPage';
 import { HistoryPage } from './pages/HistoryPage';
 
-const PAGE_META: Record<PageId, { title: string; subtitle: string }> = {
-  overview: { title: 'Overview', subtitle: 'Live telemetry & quick controls' },
-  automation: { title: 'Automation', subtitle: 'Auto-sleep thresholds, wake-on-AC & hooks' },
-  power: { title: 'Power Controls', subtitle: 'Windows lid, buttons, timeouts & wake lock' },
-  health: { title: 'Battery & Health', subtitle: 'Kernel IOCTL diagnostics & Wake-on-AC readiness' },
-  history: { title: 'History', subtitle: 'Power backup outages, trend & event triggers' },
+const PAGE_TITLES: Record<PageId, string> = {
+  overview: 'Overview',
+  automation: 'Automation',
+  power: 'Power Controls',
+  health: 'Battery & Health',
+  history: 'History',
 };
+
+const PAGE_ORDER: PageId[] = ['overview', 'automation', 'power', 'health', 'history'];
 
 export function App() {
   const [state, setState] = useState<DaemonState | null>(null);
@@ -31,7 +33,7 @@ export function App() {
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(''), 2800);
+    toastTimer.current = window.setTimeout(() => setToast(''), 2400);
   }, []);
 
   const refreshState = useCallback(async () => {
@@ -42,15 +44,34 @@ export function App() {
         setBackdrop(next.config.BackdropStyle);
       }
     } catch {
-      // Transient retry on next poll
+      // Retry on next interval
     }
   }, []);
 
+  // Adaptive polling: 1s during active countdown, 2.5s normally
+  const isCountingDown = Boolean(
+    state && (state.graceCountdown > 0 || state.testSleepCountdown > 0),
+  );
+
   useEffect(() => {
     refreshState();
-    const id = window.setInterval(refreshState, 2000);
+    const id = window.setInterval(refreshState, isCountingDown ? 1000 : 2500);
     return () => window.clearInterval(id);
-  }, [refreshState]);
+  }, [refreshState, isCountingDown]);
+
+  // Keyboard shortcuts: 1-5 switch pages seamlessly
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const idx = Number(e.key) - 1;
+      if (idx >= 0 && idx < PAGE_ORDER.length) {
+        setPage(PAGE_ORDER[idx]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const handleSaveConfig = useCallback(
     async (patch: Partial<AppConfig>) => {
@@ -69,7 +90,7 @@ export function App() {
       setBackdrop(style);
       hostWindow.setBackdrop(style);
       await handleSaveConfig({ BackdropStyle: style });
-      showToast(`Material: ${style === 'Acrylic' ? 'Liquid Glass' : style}`);
+      showToast(style === 'Acrylic' ? 'Liquid Glass' : style);
     },
     [handleSaveConfig, showToast],
   );
@@ -80,7 +101,7 @@ export function App() {
         prev ? { ...prev, windowsSettings: { ...prev.windowsSettings, PowerMode: mode } } : prev,
       );
       const res = await api.setPowerMode(mode);
-      showToast(res.ok ? 'Power mode updated' : 'Failed to switch mode');
+      showToast(res.ok ? 'Power mode updated' : 'Failed');
       refreshState();
     },
     [refreshState, showToast],
@@ -89,7 +110,7 @@ export function App() {
   const handleSetWinPower = useCallback(
     async (sub: string, setting: string, isAc: boolean, value: number) => {
       const res = await api.setWinPower(sub, setting, isAc, value);
-      showToast(res.ok ? 'Power policy updated' : 'Failed to apply');
+      showToast(res.ok ? 'Updated' : 'Failed');
       refreshState();
     },
     [refreshState, showToast],
@@ -98,7 +119,7 @@ export function App() {
   const handleSetHibernateDc = useCallback(
     async (minutes: number) => {
       const res = await api.setHibernateDc(minutes);
-      showToast(res.ok ? (minutes === 0 ? 'Hibernate DC: Never' : `Hibernate DC: ${minutes}m`) : 'Failed');
+      showToast(res.ok ? (minutes === 0 ? 'Hibernate: Never' : `Hibernate: ${minutes}m`) : 'Failed');
       refreshState();
     },
     [refreshState, showToast],
@@ -107,7 +128,9 @@ export function App() {
   const handleSetUnattendedAc = useCallback(
     async (seconds: number) => {
       const res = await api.setUnattendedAc(seconds);
-      showToast(res.ok ? (seconds === 0 ? 'Unattended AC: Never' : `Unattended AC: ${seconds / 60}m`) : 'Failed');
+      showToast(
+        res.ok ? (seconds === 0 ? 'Unattended: Never' : `Unattended: ${seconds / 60}m`) : 'Failed',
+      );
       refreshState();
     },
     [refreshState, showToast],
@@ -116,7 +139,7 @@ export function App() {
   const handleSetWakePassword = useCallback(
     async (require: boolean) => {
       setBusyPassword(true);
-      showToast('Waiting for Windows permission...');
+      showToast('Waiting for Windows UAC...');
       try {
         const res = await api.setWakePassword(require);
         showToast(res.message ?? (res.ok ? 'Updated' : 'Cancelled'));
@@ -131,7 +154,7 @@ export function App() {
   const handleSetTask = useCallback(
     async (name: 'wake' | 'startup', enabled: boolean) => {
       const res = await api.setTask(name, enabled);
-      showToast(res.ok ? `${name === 'wake' ? 'Wake on AC' : 'Login startup'} ${enabled ? 'ON' : 'OFF'}` : 'Update failed');
+      showToast(res.ok ? `${name === 'wake' ? 'Wake on AC' : 'Startup'} ${enabled ? 'ON' : 'OFF'}` : 'Failed');
       refreshState();
     },
     [refreshState, showToast],
@@ -153,8 +176,6 @@ export function App() {
         ? 'glass-shell-mica'
         : 'glass-shell-acrylic';
 
-  const meta = PAGE_META[page];
-
   return (
     <div className={`flex h-screen w-screen overflow-hidden text-zinc-100 ${shellClass}`}>
       <Sidebar
@@ -168,72 +189,76 @@ export function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Minimal Draggable Frameless Header */}
+        {/* Ultra-Clean Minimal Draggable Top Bar */}
         <header
           onMouseDown={(e) => {
             if (e.button === 0 && (e.target as HTMLElement).closest('button') === null) {
               hostWindow.startDrag();
             }
           }}
-          className="flex h-[54px] shrink-0 items-center justify-between px-5 pt-2 cursor-default"
+          className="flex h-[58px] shrink-0 items-center justify-between px-7 pt-2 cursor-default"
         >
-          <div className="leading-tight">
-            <h1 className="text-[16px] font-semibold tracking-tight text-white">{meta.title}</h1>
-            <p className="text-[11px] text-zinc-400">{meta.subtitle}</p>
-          </div>
+          <AnimatePresence mode="wait">
+            <motion.h1
+              key={page}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.14 }}
+              className="text-[18px] font-semibold tracking-tight text-white"
+            >
+              {PAGE_TITLES[page]}
+            </motion.h1>
+          </AnimatePresence>
 
           <div className="flex items-center gap-3">
             <AnimatePresence>
               {toast && (
-                <motion.span
-                  initial={{ opacity: 0, y: -4, scale: 0.96 }}
+                <motion.div
+                  initial={{ opacity: 0, y: -8, scale: 0.92 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.96 }}
-                  transition={{ duration: 0.16 }}
-                  className="rounded-full bg-white/[0.1] border border-white/[0.12] px-2.5 py-0.5 text-[11px] font-medium text-zinc-100"
+                  exit={{ opacity: 0, y: -6, scale: 0.94 }}
+                  transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.1] border border-white/[0.14] px-3 py-1 text-[11.5px] font-medium text-zinc-100 shadow-sm"
                 >
+                  <Check size={12} strokeWidth={2.2} className="text-emerald-400" />
                   {toast}
-                </motion.span>
+                </motion.div>
               )}
             </AnimatePresence>
 
             <div className="flex items-center gap-1">
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.9 }}
                 title="Minimize"
                 onClick={() => hostWindow.minimize()}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-white/[0.09] hover:text-white transition-colors cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
               >
                 <Minus size={14} strokeWidth={1.8} />
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
-                title="Close window (Daemon stays running in system tray)"
+                whileTap={{ scale: 0.9 }}
+                title="Close window (Daemon keeps running in tray)"
                 onClick={() => hostWindow.close()}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-rose-500/80 hover:text-white transition-colors cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-rose-500/80 hover:text-white transition-colors cursor-pointer"
               >
                 <X size={14} strokeWidth={1.8} />
-              </button>
+              </motion.button>
             </div>
           </div>
         </header>
 
-        {/* Page Stage with Smooth Spring Entrance */}
-        <main className="min-h-0 flex-1 overflow-y-auto px-5 pt-2 pb-4">
+        {/* Generous Content Stage */}
+        <main className="min-h-0 flex-1 overflow-y-auto px-7 pt-2 pb-6">
           {!state ? (
-            <div className="flex h-full items-center justify-center text-[13px] text-zinc-400">
-              Connecting to PowerGuard Daemon...
+            <div className="flex h-full items-center justify-center text-[13px] text-zinc-500">
+              Connecting...
             </div>
           ) : (
             <AnimatePresence mode="wait">
-              <motion.div
-                key={page}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className={page === 'history' ? 'h-full' : ''}
-              >
+              <div key={page} className={page === 'history' ? 'h-full' : ''}>
                 {page === 'overview' && (
                   <OverviewPage
                     state={state}
@@ -250,6 +275,7 @@ export function App() {
                     state={state}
                     onSaveConfig={handleSaveConfig}
                     onSetWakeTask={(en) => handleSetTask('wake', en)}
+                    onAction={handleAction}
                   />
                 )}
                 {page === 'power' && (
@@ -265,7 +291,7 @@ export function App() {
                 )}
                 {page === 'health' && <HealthPage state={state} onAction={handleAction} />}
                 {page === 'history' && <HistoryPage state={state} onAction={handleAction} />}
-              </motion.div>
+              </div>
             </AnimatePresence>
           )}
         </main>

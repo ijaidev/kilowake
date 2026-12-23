@@ -71,6 +71,14 @@ namespace PowerGuard.Daemon
 
         private AppConfig _config;
         private BatteryHardwareInfo _hwInfo;
+        private DateTime _lastHwRefresh = DateTime.MinValue;
+        private WindowsPowerSettings _cachedWinSettings;
+        private DateTime _lastWinSettingsRefresh = DateTime.MinValue;
+        private bool _cachedWakeTaskEnabled;
+        private bool _cachedStartupTaskEnabled;
+        private DateTime _lastTaskRefresh = DateTime.MinValue;
+        private DateTime _lastApiHit = DateTime.MinValue;
+        private bool _trimmedSinceLastApi;
         private bool _keepAwakeActive;
         private string _keepAwakeAppliedMode = string.Empty;
         private bool _inModernStandbySleep;
@@ -95,6 +103,12 @@ namespace PowerGuard.Daemon
             _uiExePath = Path.Combine(AppConfig.BaseDir, "PowerGuard.exe");
             _config = AppConfig.Load();
             _hwInfo = PowerEngine.GetBatteryHardwareInfo();
+            _lastHwRefresh = DateTime.Now;
+            _cachedWinSettings = PowerEngine.GetAllWindowsPowerSettings();
+            _lastWinSettingsRefresh = DateTime.Now;
+            _cachedWakeTaskEnabled = PowerEngine.IsScheduledTaskEnabled(PowerEngine.WakeTaskName);
+            _cachedStartupTaskEnabled = PowerEngine.IsScheduledTaskEnabled(PowerEngine.MonitorTaskName);
+            _lastTaskRefresh = DateTime.Now;
 
             _apiToken = GenerateToken();
             int port = FindFreePort();
@@ -118,12 +132,23 @@ namespace PowerGuard.Daemon
             AppLogger.Log("Daemon", string.Format("PowerGuard Daemon started (PID={0}, API={1}, ModernStandby={2}).",
                 Process.GetCurrentProcess().Id, _apiUrl, PowerEngine.IsModernStandby()), _config.EnableLogging);
 
-            // Trim memory once settled (~8-12 MB working set!)
-            _trimTimer = new System.Windows.Forms.Timer { Interval = 2500 };
+            // Trim once 3s after startup, and auto-trim again 12s after UI closes so tray RAM stays ~3-10 MB!
+            bool initialTrimmed = false;
+            _trimTimer = new System.Windows.Forms.Timer { Interval = 3000 };
             _trimTimer.Tick += delegate
             {
-                _trimTimer.Stop();
-                PowerEngine.TrimMemory();
+                if (!initialTrimmed)
+                {
+                    initialTrimmed = true;
+                    _trimTimer.Interval = 10000;
+                    PowerEngine.TrimMemory();
+                    return;
+                }
+                if (!_trimmedSinceLastApi && (DateTime.Now - _lastApiHit).TotalSeconds >= 10)
+                {
+                    _trimmedSinceLastApi = true;
+                    PowerEngine.TrimMemory();
+                }
             };
             _trimTimer.Start();
         }
@@ -497,6 +522,8 @@ namespace PowerGuard.Daemon
                 }
 
                 string path = (req.Url.AbsolutePath ?? "/").ToLowerInvariant();
+                _lastApiHit = DateTime.Now;
+                _trimmedSinceLastApi = false;
                 string body = string.Empty;
                 if (req.HasEntityBody)
                 {
@@ -520,10 +547,16 @@ namespace PowerGuard.Daemon
                     {
                         lock (_stateLock)
                         {
+                            if (incoming.AutoSleepEnabled != _config.AutoSleepEnabled)
+                            {
+                                _graceCountdown = -1;
+                                _snoozeUntil = DateTime.MinValue;
+                            }
                             _config = incoming;
                             _config.Save();
                         }
                         EvaluatePowerState(false);
+                        SyncCountdownTimer();
                         WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = true, message = "Saved" }));
                     }
                     else WriteJson(res, 400, JsonHelper.Serialize(new SimpleResp { ok = false, message = "Invalid config" }));
@@ -532,6 +565,7 @@ namespace PowerGuard.Daemon
                 {
                     PowerModeReq pm = JsonHelper.Deserialize<PowerModeReq>(body);
                     bool ok = pm != null && PowerEngine.SetWindowsPowerMode(pm.mode);
+                    InvalidateCaches(true, false);
                     AppLogger.Log("Power", "Windows Power Mode -> " + (pm != null ? pm.mode.ToString() : "?"), _config.EnableLogging);
                     WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Power mode updated" : "Failed" }));
                 }
@@ -539,6 +573,7 @@ namespace PowerGuard.Daemon
                 {
                     WinPowerReq wp = JsonHelper.Deserialize<WinPowerReq>(body);
                     bool ok = wp != null && PowerEngine.SetPowerValue(wp.sub, wp.setting, wp.isAc, wp.value);
+                    InvalidateCaches(true, false);
                     if (wp != null) AppLogger.Log("Windows", string.Format("{0}.{1} ({2}) -> {3}", wp.sub, wp.setting, wp.isAc ? "AC" : "DC", wp.value), _config.EnableLogging);
                     WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Updated" : "Failed" }));
                 }
@@ -546,6 +581,7 @@ namespace PowerGuard.Daemon
                 {
                     MinutesReq mr = JsonHelper.Deserialize<MinutesReq>(body);
                     bool ok = mr != null && PowerEngine.SetBatteryHibernateMinutes(mr.minutes);
+                    InvalidateCaches(true, false);
                     AppLogger.Log("Windows", "Battery Hibernate -> " + (mr != null && mr.minutes == 0 ? "Never" : (mr != null ? mr.minutes + "m" : "?")), _config.EnableLogging);
                     WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Updated" : "Failed" }));
                 }
@@ -553,6 +589,7 @@ namespace PowerGuard.Daemon
                 {
                     SecondsReq sr = JsonHelper.Deserialize<SecondsReq>(body);
                     bool ok = sr != null && PowerEngine.SetAcUnattendedSleepSeconds(sr.seconds);
+                    InvalidateCaches(true, false);
                     AppLogger.Log("Windows", "AC Unattended Sleep -> " + (sr != null ? sr.seconds + "s" : "?"), _config.EnableLogging);
                     WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Updated" : "Failed" }));
                 }
@@ -561,9 +598,10 @@ namespace PowerGuard.Daemon
                     BoolReq br = JsonHelper.Deserialize<BoolReq>(body);
                     string err = null;
                     bool ok = br != null && PowerEngine.SetRequirePasswordOnWake(br.value, out err);
+                    InvalidateCaches(true, false);
                     bool actual = PowerEngine.GetRequirePasswordOnWake();
                     if (ok) AppLogger.Log("Windows", "Require password on wakeup -> " + (actual ? "YES" : "NO"), _config.EnableLogging);
-                    WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, actual = actual, message = ok ? ("Password on wake: " + (actual ? "ON" : "OFF")) : (err ?? "Cancelled") }));
+                    WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, actual = actual, message = ok ? ("Wake lock: " + (actual ? "ON" : "OFF")) : (err ?? "Cancelled") }));
                 }
                 else if (path == "/api/task" && req.HttpMethod == "POST")
                 {
@@ -578,6 +616,7 @@ namespace PowerGuard.Daemon
                     {
                         ok = PowerEngine.SetStartupTask(tr.enabled, _daemonExePath);
                     }
+                    InvalidateCaches(false, true);
                     AppLogger.Log("Config", string.Format("Task '{0}' -> {1} (ok={2})", tr != null ? tr.name : "?", tr != null && tr.enabled, ok), _config.EnableLogging);
                     WriteJson(res, 200, JsonHelper.Serialize(new SimpleResp { ok = ok, message = ok ? "Updated" : "Task update failed" }));
                 }
@@ -636,8 +675,22 @@ namespace PowerGuard.Daemon
             if (a == "optimize-all")
             {
                 bool ok = PowerEngine.OptimizeAllForWakeOnAC(_daemonExePath);
+                InvalidateCaches(true, true);
                 AppLogger.Log("Health", "OptimizeAll executed (ok=" + ok + ").", _config.EnableLogging);
                 return new SimpleResp { ok = ok, message = ok ? "All settings optimized" : "Partial optimization" };
+            }
+            if (a == "test-hook")
+            {
+                string cmd;
+                lock (_stateLock) { cmd = _config.PostWakeCommand; }
+                if (string.IsNullOrWhiteSpace(cmd)) return new SimpleResp { ok = false, message = "No command configured" };
+                try
+                {
+                    Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = "/c " + cmd, UseShellExecute = false, CreateNoWindow = true });
+                    AppLogger.Log("Config", "Tested PostWakeCommand: " + cmd, _config.EnableLogging);
+                    return new SimpleResp { ok = true, message = "Hook executed" };
+                }
+                catch (Exception ex) { return new SimpleResp { ok = false, message = ex.Message }; }
             }
             if (a == "battery-report")
             {
@@ -663,35 +716,71 @@ namespace PowerGuard.Daemon
             return new SimpleResp { ok = false, message = "Unknown action" };
         }
 
+        private void InvalidateCaches(bool winSettings, bool tasks)
+        {
+            lock (_stateLock)
+            {
+                if (winSettings) _lastWinSettingsRefresh = DateTime.MinValue;
+                if (tasks) _lastTaskRefresh = DateTime.MinValue;
+            }
+        }
+
         private DaemonStateDto BuildStateSnapshot()
         {
             BatteryTelemetry tel = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
-            BatteryHardwareInfo hw = PowerEngine.GetBatteryHardwareInfo();
-            if (hw.Available) _hwInfo = hw;
+            DateTime now = DateTime.Now;
+
+            if ((now - _lastHwRefresh).TotalSeconds >= 15)
+            {
+                BatteryHardwareInfo hw = PowerEngine.GetBatteryHardwareInfo();
+                if (hw.Available) _hwInfo = hw;
+                _lastHwRefresh = now;
+            }
+            if ((now - _lastWinSettingsRefresh).TotalSeconds >= 4 || _cachedWinSettings == null)
+            {
+                _cachedWinSettings = PowerEngine.GetAllWindowsPowerSettings();
+                _lastWinSettingsRefresh = now;
+            }
+            if ((now - _lastTaskRefresh).TotalSeconds >= 30)
+            {
+                _cachedWakeTaskEnabled = PowerEngine.IsScheduledTaskEnabled(PowerEngine.WakeTaskName);
+                _cachedStartupTaskEnabled = PowerEngine.IsScheduledTaskEnabled(PowerEngine.MonitorTaskName);
+                _lastTaskRefresh = now;
+            }
 
             lock (_stateLock)
             {
-                if (tel.HasBattery && ((DateTime.Now - _lastHistorySample).TotalSeconds >= 15 || _batteryHistory.Count == 0))
+                if (tel.HasBattery && ((now - _lastHistorySample).TotalSeconds >= 15 || _batteryHistory.Count == 0))
                 {
-                    _lastHistorySample = DateTime.Now;
+                    _lastHistorySample = now;
                     _batteryHistory.Add(tel.ExactPercent);
                     while (_batteryHistory.Count > 60) _batteryHistory.RemoveAt(0);
                 }
+
+                SystemHealthReport health = new SystemHealthReport
+                {
+                    IsModernStandby = PowerEngine.IsModernStandby(),
+                    WakeTaskEnabled = _cachedWakeTaskEnabled,
+                    StartupTaskEnabled = _cachedStartupTaskEnabled,
+                    BatteryHibernateMinutes = _cachedWinSettings.HibernateTimeoutDcMin,
+                    AcUnattendedSleepSeconds = _cachedWinSettings.AcUnattendedSleepSec,
+                    RequirePasswordOnWake = _cachedWinSettings.RequirePasswordOnWake
+                };
 
                 return new DaemonStateDto
                 {
                     telemetry = tel,
                     hardware = _hwInfo,
                     config = _config,
-                    windowsSettings = PowerEngine.GetAllWindowsPowerSettings(),
-                    health = PowerEngine.GetHealthReport(),
+                    windowsSettings = _cachedWinSettings,
+                    health = health,
                     statusText = _statusText,
                     statusTone = _statusTone,
                     activePowerRequestMode = PowerEngine.ActivePowerRequestMode,
                     graceCountdown = _graceCountdown,
                     testSleepCountdown = _testSleepCountdown,
-                    snoozeRemainingMin = (DateTime.Now < _snoozeUntil) ? Math.Max(1, (int)Math.Ceiling((_snoozeUntil - DateTime.Now).TotalMinutes)) : 0,
-                    cooldownRemainingSec = (DateTime.Now < _cooldownUntil) ? Math.Max(0, (int)Math.Ceiling((_cooldownUntil - DateTime.Now).TotalSeconds)) : 0,
+                    snoozeRemainingMin = (now < _snoozeUntil) ? Math.Max(1, (int)Math.Ceiling((_snoozeUntil - now).TotalMinutes)) : 0,
+                    cooldownRemainingSec = (now < _cooldownUntil) ? Math.Max(0, (int)Math.Ceiling((_cooldownUntil - now).TotalSeconds)) : 0,
                     lidOpen = _lidOpen,
                     energySaverOn = _energySaverOn,
                     daemonRamMb = Math.Round(Process.GetCurrentProcess().WorkingSet64 / (1024.0 * 1024.0), 1),
