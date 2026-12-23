@@ -14,6 +14,7 @@ import {
   staggerItem,
   Toggle,
 } from '../components/Controls';
+import { InfoTip } from '../components/Tooltip';
 
 export function AutomationPage({
   state,
@@ -73,6 +74,11 @@ export function AutomationPage({
             icon={<Moon size={15} strokeWidth={1.65} />}
             title="Auto-Sleep on Battery"
             hint="Modern Standby (S0)"
+            tooltip={{
+              title: 'Auto-Sleep on Battery',
+              content:
+                'Puts the laptop into Modern Standby (S0) when unplugged at or below your threshold. Never forces Hibernate so AC reconnect can wake it automatically.',
+            }}
             right={
               <Toggle
                 checked={cfg.AutoSleepEnabled}
@@ -95,6 +101,11 @@ export function AutomationPage({
 
             <SettingRow
               title="Flicker Grace Delay"
+              tooltip={{
+                title: 'Flicker Grace Delay',
+                content:
+                  'Countdown before sleeping once battery hits the threshold. Prevents accidental sleep from brief power flickers and gives you a window to cancel.',
+              }}
               right={
                 <SegmentedControl
                   id="grace"
@@ -112,6 +123,11 @@ export function AutomationPage({
             <Divider />
             <SettingRow
               title="Post-Wake Cooldown"
+              tooltip={{
+                title: 'Post-Wake Cooldown',
+                content:
+                  'Wait period after waking up before Auto-Sleep can trigger again, so you have time to plug in or work without immediately sleeping.',
+              }}
               right={
                 <SegmentedControl
                   id="cooldown"
@@ -130,6 +146,11 @@ export function AutomationPage({
             <SettingRow
               icon={<Bell size={15} strokeWidth={1.65} />}
               title="Pre-Sleep Tray Alert"
+              tooltip={{
+                title: 'Pre-Sleep Tray Alert',
+                content:
+                  'Shows a Windows tray notification during the grace countdown so you can click it to open PowerGuard and cancel sleep.',
+              }}
               right={
                 <Toggle
                   checked={cfg.NotifyBeforeSleep}
@@ -149,6 +170,11 @@ export function AutomationPage({
             icon={<Sun size={15} strokeWidth={1.65} />}
             title="Wake on Charger Reconnect"
             hint="Kernel-Power Event 105"
+            tooltip={{
+              title: 'Wake on Charger Reconnect',
+              content:
+                'Arms a Windows Scheduled Task on Kernel-Power Event 105 (AC Online) to wake the laptop from Modern Standby and resume all open apps.',
+            }}
             right={
               <Toggle
                 checked={cfg.AutoWakeEnabled && state.health.WakeTaskEnabled}
@@ -160,6 +186,11 @@ export function AutomationPage({
           <SettingRow
             title="Only Wake After Auto-Sleep"
             dimmed={!cfg.AutoWakeEnabled}
+            tooltip={{
+              title: 'Only Wake After Auto-Sleep',
+              content:
+                'Only runs wake actions if PowerGuard put the laptop to sleep. If you manually slept the laptop, plugging in AC will leave it sleeping.',
+            }}
             right={
               <Toggle
                 checked={cfg.OnlyWakeIfSleptByScript}
@@ -171,6 +202,11 @@ export function AutomationPage({
           <SettingRow
             icon={<Zap size={15} strokeWidth={1.65} />}
             title="Keep Awake on AC"
+            tooltip={{
+              title: 'Keep Awake vs Power Controls',
+              content:
+                'Holds a temporary Windows kernel PowerRequest while plugged in, overriding Idle Sleep without changing your saved Windows Power Controls. Automatically releases when unplugged.',
+            }}
             right={
               <Toggle
                 checked={cfg.KeepAwakeOnAC}
@@ -182,6 +218,11 @@ export function AutomationPage({
           <SettingRow
             title="Keep-Awake Mode"
             dimmed={!cfg.KeepAwakeOnAC}
+            tooltip={{
+              title: 'Screen + CPU vs Background',
+              content:
+                'Screen + CPU keeps both display and apps awake on AC. Background lets Windows turn off the display on your Display Off timeout while keeping CPU, scripts, and downloads running normally.',
+            }}
             right={
               <SegmentedControl
                 id="keep-mode"
@@ -199,7 +240,16 @@ export function AutomationPage({
 
       {/* Post-Wake Script Hook */}
       <motion.section variants={staggerItem}>
-        <SectionTitle>Post-Wake Command</SectionTitle>
+        <SectionTitle
+          right={
+            <InfoTip
+              title="Post-Wake Command"
+              content="Optional shell command executed automatically after AC returns and network connectivity is restored (e.g., restart a sync tool or send an alert)."
+            />
+          }
+        >
+          Post-Wake Command
+        </SectionTitle>
         <SpotlightCard className="rounded-2xl px-5 py-4">
           <div className="flex items-center gap-2.5">
             <Terminal size={15} strokeWidth={1.7} className="text-zinc-400 shrink-0" />

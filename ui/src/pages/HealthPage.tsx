@@ -7,6 +7,7 @@ import {
   FileText,
   Gauge,
   HeartPulse,
+  Info,
   Moon,
   Wrench,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import {
   staggerContainer,
   staggerItem,
 } from '../components/Controls';
+import { Tooltip } from '../components/Tooltip';
 
 export function HealthPage({
   state,
@@ -33,21 +35,25 @@ export function HealthPage({
       title: 'Modern Standby',
       ok: h.IsModernStandby,
       badge: h.IsModernStandby ? 'S0 Active' : 'Classic S3',
+      tip: 'Windows S0 Low Power Idle keeps network/power events active so AC reconnect can wake the laptop instantly.',
     },
     {
       title: 'Wake-on-AC Task',
       ok: h.WakeTaskEnabled,
       badge: h.WakeTaskEnabled ? 'Event 105 Armed' : 'Disabled',
+      tip: 'Windows Task Scheduler trigger on Kernel-Power Event 105 that wakes the display and runs post-wake actions when AC returns.',
     },
     {
       title: 'Battery Hibernate',
       ok: h.BatteryHibernateMinutes === 0,
       badge: h.BatteryHibernateMinutes === 0 ? 'Never' : `${h.BatteryHibernateMinutes}m`,
+      tip: 'Must be "Never" so Windows does not convert Modern Standby into Hibernate (S4), which blocks AC auto-wake.',
     },
     {
       title: 'AC Unattended Sleep',
       ok: h.AcUnattendedSleepSeconds === 0,
       badge: h.AcUnattendedSleepSeconds === 0 ? 'Never' : `${h.AcUnattendedSleepSeconds}s`,
+      tip: 'Must be "Never" so Windows stays awake after an automatic Wake-on-AC without falling back asleep after 2 minutes.',
     },
     {
       title: 'Kernel PowerRequest',
@@ -56,11 +62,13 @@ export function HealthPage({
         state.activePowerRequestMode === 'None'
           ? 'Idle (Battery)'
           : state.activePowerRequestMode,
+      tip: 'Shows the active Windows kernel PowerRequest held by Keep Awake while on AC ("Display" = screen + CPU, "Execution" = background only).',
     },
     {
       title: 'Wakeup Lock',
       ok: true,
       badge: h.RequirePasswordOnWake ? 'Password ON' : 'Auto-Unlock',
+      tip: 'Shows whether Windows will prompt for a password after waking or resume straight to your desktop.',
     },
   ];
 
@@ -124,7 +132,16 @@ export function HealthPage({
                   ) : (
                     <AlertTriangle size={15} strokeWidth={1.75} className="text-amber-400 shrink-0" />
                   )}
-                  <span className="text-[13px] font-medium text-zinc-100 truncate">{c.title}</span>
+                  <Tooltip title={c.title} content={c.tip}>
+                    <span className="group inline-flex items-center gap-1.5 text-[13px] font-medium text-zinc-100 truncate cursor-help">
+                      <span className="truncate">{c.title}</span>
+                      <Info
+                        size={11.5}
+                        strokeWidth={1.8}
+                        className="shrink-0 text-zinc-500/70 group-hover:text-zinc-200 transition-colors"
+                      />
+                    </span>
+                  </Tooltip>
                 </div>
                 <span
                   className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular ${
@@ -147,20 +164,26 @@ export function HealthPage({
           <div className="flex items-center justify-between gap-4">
             <span className="text-[13px] font-medium text-zinc-200">Quick Diagnostics</span>
             <div className="flex items-center gap-2.5">
-              <GlassButton variant="primary" onClick={() => onAction('optimize-all')}>
-                <Wrench size={13.5} strokeWidth={1.8} />
-                Optimize All
-              </GlassButton>
-              <GlassButton onClick={() => onAction('test-sleep')}>
-                <Moon size={13.5} strokeWidth={1.65} />
-                {state.testSleepCountdown > 0
-                  ? `Sleeping ${state.testSleepCountdown}s...`
-                  : 'Test Sleep (3s)'}
-              </GlassButton>
-              <GlassButton onClick={() => onAction('battery-report')}>
-                <FileText size={13.5} strokeWidth={1.65} />
-                HTML Report
-              </GlassButton>
+              <Tooltip content="Applies all recommended Windows settings for reliable Wake-on-AC (Battery Hibernate = Never, AC Unattended Sleep = Never, and arms Event 105).">
+                <GlassButton variant="primary" onClick={() => onAction('optimize-all')}>
+                  <Wrench size={13.5} strokeWidth={1.8} />
+                  Optimize All
+                </GlassButton>
+              </Tooltip>
+              <Tooltip content="Enters Modern Standby in 3 seconds so you can test AC reconnect wake immediately without waiting for low battery.">
+                <GlassButton onClick={() => onAction('test-sleep')}>
+                  <Moon size={13.5} strokeWidth={1.65} />
+                  {state.testSleepCountdown > 0
+                    ? `Sleeping ${state.testSleepCountdown}s...`
+                    : 'Test Sleep (3s)'}
+                </GlassButton>
+              </Tooltip>
+              <Tooltip content="Generates and opens Windows' official HTML battery capacity and drain history report.">
+                <GlassButton onClick={() => onAction('battery-report')}>
+                  <FileText size={13.5} strokeWidth={1.65} />
+                  HTML Report
+                </GlassButton>
+              </Tooltip>
             </div>
           </div>
         </SpotlightCard>

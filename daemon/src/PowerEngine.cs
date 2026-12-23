@@ -238,6 +238,7 @@ namespace PowerGuard.Daemon
         [DllImport("powrprof.dll")] private static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr activeGuid);
         [DllImport("powrprof.dll")] private static extern uint PowerReadACValueIndex(IntPtr root, IntPtr scheme, ref Guid sub, ref Guid setting, out uint val);
         [DllImport("powrprof.dll")] private static extern uint PowerReadDCValueIndex(IntPtr root, IntPtr scheme, ref Guid sub, ref Guid setting, out uint val);
+        [DllImport("powrprof.dll")] private static extern uint PowerGetActualOverlayScheme(out Guid actualOverlay);
         [DllImport("powrprof.dll")] private static extern uint PowerGetEffectiveOverlayScheme(out Guid effectiveOverlay);
         [DllImport("powrprof.dll")] private static extern uint PowerSetActiveOverlayScheme(Guid overlayGuid);
 
@@ -445,7 +446,9 @@ namespace PowerGuard.Daemon
             try
             {
                 Guid ov;
-                if (PowerGetEffectiveOverlayScheme(out ov) == 0)
+                // Windows 11 Settings reads the user-selected active overlay via PowerGetActualOverlayScheme
+                // (PowerGetEffectiveOverlayScheme can stay pinned to Efficiency by OEM/thermal overrides).
+                if (PowerGetActualOverlayScheme(out ov) == 0 || PowerGetEffectiveOverlayScheme(out ov) == 0)
                 {
                     if (ov == OVERLAY_BETTER_BATTERY) return 0;
                     if (ov == OVERLAY_BEST_PERFORMANCE) return 2;

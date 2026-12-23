@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useSpring } from 'motion/react';
+import { Info } from 'lucide-react';
+import { Tooltip } from './Tooltip';
 
 /**
  * Interactive Frosted Glass Card with smooth cursor-following specular spotlight.
@@ -285,12 +287,14 @@ export function SettingRow({
   icon,
   title,
   hint,
+  tooltip,
   right,
   dimmed = false,
 }: {
   icon?: ReactNode;
   title: string;
   hint?: string;
+  tooltip?: { title?: string; content: ReactNode };
   right: ReactNode;
   dimmed?: boolean;
 }) {
@@ -307,7 +311,22 @@ export function SettingRow({
           </div>
         )}
         <div className="min-w-0">
-          <div className="text-[13.5px] font-medium text-zinc-100 leading-snug">{title}</div>
+          {tooltip ? (
+            <Tooltip title={tooltip.title ?? title} content={tooltip.content}>
+              <div className="group inline-flex max-w-full items-center gap-1.5 text-[13.5px] font-medium text-zinc-100 leading-snug cursor-help">
+                <span className="truncate">{title}</span>
+                <Info
+                  size={12}
+                  strokeWidth={1.8}
+                  className="shrink-0 text-zinc-500/70 group-hover:text-zinc-200 transition-colors"
+                />
+              </div>
+            </Tooltip>
+          ) : (
+            <div className="text-[13.5px] font-medium text-zinc-100 leading-snug truncate">
+              {title}
+            </div>
+          )}
           {hint && <div className="text-[11.5px] text-zinc-500 mt-0.5 leading-snug">{hint}</div>}
         </div>
       </div>

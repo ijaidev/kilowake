@@ -277,6 +277,7 @@ namespace PowerGuard.Daemon
 
                     if (hdr.PowerSetting == PowerEngine.GUID_ACDC_POWER_SOURCE || hdr.PowerSetting == PowerEngine.GUID_BATTERY_PERCENTAGE_REMAINING)
                     {
+                        if (hdr.PowerSetting == PowerEngine.GUID_ACDC_POWER_SOURCE) InvalidateCaches(true, false);
                         EvaluatePowerState(true);
                     }
                     else if (hdr.PowerSetting == PowerEngine.GUID_CONSOLE_DISPLAY_STATE)

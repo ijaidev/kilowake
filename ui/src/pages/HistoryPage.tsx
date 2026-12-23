@@ -12,6 +12,7 @@ import {
   staggerItem,
 } from '../components/Controls';
 import { Sparkline } from '../components/Sparkline';
+import { InfoTip } from '../components/Tooltip';
 
 interface ParsedLogEntry {
   time: string;
@@ -84,9 +85,16 @@ export function HistoryPage({
       {/* Outage KPI Cards */}
       <motion.div variants={staggerItem} className="grid grid-cols-3 gap-3.5 shrink-0">
         <SpotlightCard hoverable className="rounded-2xl px-4 py-3.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-zinc-500">
-            <Zap size={12.5} strokeWidth={1.7} />
-            Outages
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-zinc-500">
+            <span className="flex items-center gap-1.5">
+              <Zap size={12.5} strokeWidth={1.7} />
+              Outages
+            </span>
+            <InfoTip
+              title="Recorded Power Outages"
+              content="Total completed Auto-Sleep → AC-Wake cycles tracked by PowerGuard."
+              placement="bottom"
+            />
           </div>
           <div className="tabular mt-1.5 text-[22px] font-semibold text-white">
             {sessions.length}
@@ -94,9 +102,16 @@ export function HistoryPage({
         </SpotlightCard>
 
         <SpotlightCard hoverable className="rounded-2xl px-4 py-3.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-zinc-500">
-            <Clock size={12.5} strokeWidth={1.7} />
-            Last Outage
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-zinc-500">
+            <span className="flex items-center gap-1.5">
+              <Clock size={12.5} strokeWidth={1.7} />
+              Last Outage
+            </span>
+            <InfoTip
+              title="Last Outage Duration"
+              content="How long your laptop stayed in Modern Standby waiting for AC power to return."
+              placement="bottom"
+            />
           </div>
           <div className="tabular mt-1.5 text-[22px] font-semibold text-white">
             {last ? formatDuration(last.DurationSeconds) : 'None'}
@@ -104,9 +119,16 @@ export function HistoryPage({
         </SpotlightCard>
 
         <SpotlightCard hoverable className="rounded-2xl px-4 py-3.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-zinc-500">
-            <ShieldCheck size={12.5} strokeWidth={1.7} />
-            Last Delta
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-zinc-500">
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck size={12.5} strokeWidth={1.7} />
+              Last Delta
+            </span>
+            <InfoTip
+              title="Battery Standby Delta"
+              content="Battery percentage when Auto-Sleep triggered vs when AC power woke the laptop back up."
+              placement="bottom"
+            />
           </div>
           <div className="tabular mt-1.5 text-[22px] font-semibold text-white">
             {last && lastDelta !== null

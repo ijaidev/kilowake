@@ -4,6 +4,7 @@ import {
   FileText,
   Flame,
   Gauge,
+  Info,
   Leaf,
   Lock,
   MonitorOff,
@@ -22,6 +23,7 @@ import {
   staggerItem,
   Toggle,
 } from '../components/Controls';
+import { Tooltip } from '../components/Tooltip';
 
 export function OverviewPage({
   state,
@@ -165,7 +167,19 @@ export function OverviewPage({
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] border border-white/[0.07] text-zinc-200">
                 <Gauge size={15} strokeWidth={1.65} />
               </div>
-              <span className="text-[13.5px] font-medium text-zinc-100">Power Mode</span>
+              <Tooltip
+                title="Windows Power Mode"
+                content="Sets Windows' active power mode for the current power source (Plugged In and On Battery are saved separately). Efficiency reduces power draw; Performance boosts CPU responsiveness."
+              >
+                <span className="group inline-flex items-center gap-1.5 text-[13.5px] font-medium text-zinc-100 cursor-help">
+                  Power Mode
+                  <Info
+                    size={12}
+                    strokeWidth={1.8}
+                    className="text-zinc-500/70 group-hover:text-zinc-200 transition-colors"
+                  />
+                </span>
+              </Tooltip>
             </div>
             <SegmentedControl
               id="power-mode"
@@ -187,6 +201,11 @@ export function OverviewPage({
           icon={<Moon size={16} strokeWidth={1.65} />}
           title="Auto-Sleep"
           meta={cfg.AutoSleepEnabled ? `≤ ${cfg.BatteryThresholdPercent}%` : 'Off'}
+          tooltip={{
+            title: 'Auto-Sleep on Low Battery',
+            content:
+              'Automatically enters Modern Standby (S0) when unplugged at or below your threshold. Your open apps stay paused in RAM for instant wake.',
+          }}
           checked={cfg.AutoSleepEnabled}
           onChange={(v) => onSaveConfig({ AutoSleepEnabled: v })}
         />
@@ -194,6 +213,11 @@ export function OverviewPage({
           icon={<Sun size={16} strokeWidth={1.65} />}
           title="Wake on AC"
           meta={state.health.WakeTaskEnabled ? 'Armed' : 'Off'}
+          tooltip={{
+            title: 'Automatic Wake on Charger',
+            content:
+              'Listens for Windows Kernel-Power Event 105 so your laptop wakes automatically the moment AC power returns and resumes your running apps.',
+          }}
           checked={cfg.AutoWakeEnabled && state.health.WakeTaskEnabled}
           onChange={onSetWakeTask}
         />
@@ -207,6 +231,11 @@ export function OverviewPage({
                 ? 'Background'
                 : 'Screen + CPU'
           }
+          tooltip={{
+            title: 'Keep Awake (AC Power Only)',
+            content:
+              'Holds a temporary Windows kernel PowerRequest while plugged in, overriding idle sleep without editing your Windows Power Controls. Releases immediately on battery.',
+          }}
           checked={cfg.KeepAwakeOnAC}
           onChange={(v) => onSaveConfig({ KeepAwakeOnAC: v })}
         />
@@ -214,6 +243,11 @@ export function OverviewPage({
           icon={<Lock size={16} strokeWidth={1.65} />}
           title="Wake Lock"
           meta={ws.RequirePasswordOnWake ? 'Password' : 'Unlocked'}
+          tooltip={{
+            title: 'Require Password on Wakeup',
+            content:
+              'Controls whether Windows locks the screen after sleep. Turn OFF for hands-free auto-resume when AC power reconnects.',
+          }}
           checked={ws.RequirePasswordOnWake}
           disabled={busyPassword}
           tone="white"
@@ -223,29 +257,58 @@ export function OverviewPage({
 
       {/* Minimal Quick Actions Dock */}
       <motion.div variants={staggerItem} className="grid grid-cols-5 gap-2.5 pt-0.5">
-        <GlassButton onClick={() => onAction('sleep')} className="py-2.5">
-          <Moon size={14} strokeWidth={1.65} />
-          Sleep
-        </GlassButton>
-        <GlassButton
-          onClick={() => onAction('snooze', isSnoozed ? 0 : 60)}
-          className="py-2.5"
+        <Tooltip
+          content="Enters Modern Standby (S0) right now. Open apps pause in RAM and can wake automatically on AC reconnect."
+          className="w-full"
         >
-          <Clock size={14} strokeWidth={1.65} />
-          {isSnoozed ? 'Resume' : 'Snooze 1h'}
-        </GlassButton>
-        <GlassButton onClick={() => onAction('lock')} className="py-2.5">
-          <Lock size={14} strokeWidth={1.65} />
-          Lock
-        </GlassButton>
-        <GlassButton onClick={() => onAction('screen-off')} className="py-2.5">
-          <MonitorOff size={14} strokeWidth={1.65} />
-          Display Off
-        </GlassButton>
-        <GlassButton onClick={() => onAction('battery-report')} className="py-2.5">
-          <FileText size={14} strokeWidth={1.65} />
-          Report
-        </GlassButton>
+          <GlassButton onClick={() => onAction('sleep')} className="w-full py-2.5">
+            <Moon size={14} strokeWidth={1.65} />
+            Sleep
+          </GlassButton>
+        </Tooltip>
+        <Tooltip
+          content={
+            isSnoozed
+              ? 'Cancel the active snooze and resume Auto-Sleep monitoring immediately.'
+              : 'Temporarily pause Auto-Sleep for 1 hour without turning off your saved rule.'
+          }
+          className="w-full"
+        >
+          <GlassButton
+            onClick={() => onAction('snooze', isSnoozed ? 0 : 60)}
+            className="w-full py-2.5"
+          >
+            <Clock size={14} strokeWidth={1.65} />
+            {isSnoozed ? 'Resume' : 'Snooze 1h'}
+          </GlassButton>
+        </Tooltip>
+        <Tooltip
+          content="Locks your Windows session immediately (Win + L) while keeping background apps running."
+          className="w-full"
+        >
+          <GlassButton onClick={() => onAction('lock')} className="w-full py-2.5">
+            <Lock size={14} strokeWidth={1.65} />
+            Lock
+          </GlassButton>
+        </Tooltip>
+        <Tooltip
+          content="Turns off only the display to save power. The laptop stays awake and all programs continue running normally."
+          className="w-full"
+        >
+          <GlassButton onClick={() => onAction('screen-off')} className="w-full py-2.5">
+            <MonitorOff size={14} strokeWidth={1.65} />
+            Display Off
+          </GlassButton>
+        </Tooltip>
+        <Tooltip
+          content="Generates and opens Windows' official HTML battery usage & capacity report."
+          className="w-full"
+        >
+          <GlassButton onClick={() => onAction('battery-report')} className="w-full py-2.5">
+            <FileText size={14} strokeWidth={1.65} />
+            Report
+          </GlassButton>
+        </Tooltip>
       </motion.div>
     </motion.div>
   );
@@ -280,6 +343,7 @@ function BentoTile({
   icon,
   title,
   meta,
+  tooltip,
   checked,
   onChange,
   disabled = false,
@@ -288,6 +352,7 @@ function BentoTile({
   icon: React.ReactNode;
   title: string;
   meta: string;
+  tooltip?: { title?: string; content: string };
   checked: boolean;
   onChange: (next: boolean) => void;
   disabled?: boolean;
@@ -307,7 +372,20 @@ function BentoTile({
             {icon}
           </div>
           <div className="min-w-0">
-            <div className="text-[13.5px] font-medium text-zinc-100 leading-tight">{title}</div>
+            {tooltip ? (
+              <Tooltip title={tooltip.title ?? title} content={tooltip.content}>
+                <div className="group inline-flex items-center gap-1.5 text-[13.5px] font-medium text-zinc-100 leading-tight cursor-help">
+                  <span>{title}</span>
+                  <Info
+                    size={11.5}
+                    strokeWidth={1.8}
+                    className="text-zinc-500/70 group-hover:text-zinc-200 transition-colors"
+                  />
+                </div>
+              </Tooltip>
+            ) : (
+              <div className="text-[13.5px] font-medium text-zinc-100 leading-tight">{title}</div>
+            )}
             <div className="tabular text-[11.5px] text-zinc-400 mt-0.5">{meta}</div>
           </div>
         </div>

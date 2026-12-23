@@ -22,6 +22,7 @@ import {
   staggerItem,
   Toggle,
 } from '../components/Controls';
+import { InfoTip } from '../components/Tooltip';
 
 function nearestOption(val: number, choices: number[]): number {
   let best = choices[0];
@@ -77,16 +78,23 @@ export function PowerControlsPage({
       <motion.section variants={staggerItem}>
         <SectionTitle
           right={
-            <SegmentedControl
-              id="power-scope"
-              compact
-              value={scope}
-              onChange={setScope}
-              options={[
-                { value: 'dc', label: 'On Battery', icon: <Moon size={12} strokeWidth={1.7} /> },
-                { value: 'ac', label: 'Plugged In', icon: <Zap size={12} strokeWidth={1.7} /> },
-              ]}
-            />
+            <div className="flex items-center gap-2">
+              <InfoTip
+                title="Battery vs Plugged In Profiles"
+                content="Windows saves separate button and timeout rules for On Battery (DC) and Plugged In (AC). Switch here to edit either profile directly in Windows."
+                placement="bottom"
+              />
+              <SegmentedControl
+                id="power-scope"
+                compact
+                value={scope}
+                onChange={setScope}
+                options={[
+                  { value: 'dc', label: 'On Battery', icon: <Moon size={12} strokeWidth={1.7} /> },
+                  { value: 'ac', label: 'Plugged In', icon: <Zap size={12} strokeWidth={1.7} /> },
+                ]}
+              />
+            </div>
           }
         >
           Buttons &amp; Lid
@@ -96,6 +104,11 @@ export function PowerControlsPage({
           <SettingRow
             icon={<Laptop size={15} strokeWidth={1.65} />}
             title="Lid Close"
+            tooltip={{
+              title: 'Lid Close Action',
+              content:
+                'Permanent Windows rule when you shut the laptop lid. "Nothing" keeps the laptop awake and running with the lid closed; "Sleep" pauses all apps.',
+            }}
             right={
               <SegmentedControl
                 id="lid-action"
@@ -115,6 +128,11 @@ export function PowerControlsPage({
           <SettingRow
             icon={<Power size={15} strokeWidth={1.65} />}
             title="Power Button"
+            tooltip={{
+              title: 'Power Button Action',
+              content:
+                'What happens when you press the physical power button. "Screen Off" turns off only the display while programs keep running normally.',
+            }}
             right={
               <SegmentedControl
                 id="pwr-btn"
@@ -141,6 +159,11 @@ export function PowerControlsPage({
           <SettingRow
             icon={<Monitor size={15} strokeWidth={1.65} />}
             title="Display Off"
+            tooltip={{
+              title: 'Display Off Timeout',
+              content:
+                'Turns off ONLY the screen after inactivity to save power — your laptop stays awake and all apps, scripts, and downloads keep running normally.',
+            }}
             right={
               <SegmentedControl
                 id="disp-timeout"
@@ -162,6 +185,11 @@ export function PowerControlsPage({
           <SettingRow
             icon={<Moon size={15} strokeWidth={1.65} />}
             title="Idle Sleep"
+            tooltip={{
+              title: 'Idle Sleep Timeout',
+              content:
+                'Puts the entire laptop to sleep (pausing all apps) after inactivity. On AC power, PowerGuard\'s Keep Awake temporarily overrides this without changing your Windows setting.',
+            }}
             right={
               <SegmentedControl
                 id="sleep-timeout"
@@ -184,6 +212,11 @@ export function PowerControlsPage({
               icon={<Clock size={15} strokeWidth={1.65} />}
               title="Battery Hibernate"
               hint="Never keeps Sleep wakeable"
+              tooltip={{
+                title: 'Battery Hibernate Timeout',
+                content:
+                  'Minutes in Sleep on battery before Windows saves RAM to disk and powers off (S4). Keep on "Never" so AC reconnect can wake the laptop automatically.',
+              }}
               right={
                 <SegmentedControl
                   id="hib-dc"
@@ -205,6 +238,11 @@ export function PowerControlsPage({
               icon={<Clock size={15} strokeWidth={1.65} />}
               title="Unattended Sleep"
               hint="After automatic wake"
+              tooltip={{
+                title: 'AC Unattended Sleep Timeout',
+                content:
+                  'How long Windows waits after an automatic wake (like Wake on AC) before going back to sleep if nobody touches the keyboard or mouse. Set to "Never" so your apps keep running unattended.',
+              }}
               right={
                 <SegmentedControl
                   id="unattend-ac"
@@ -232,6 +270,11 @@ export function PowerControlsPage({
             icon={<ShieldAlert size={15} strokeWidth={1.65} />}
             title="Critical Battery Safety"
             hint="Emergency Hibernate"
+            tooltip={{
+              title: 'Critical Battery Safety',
+              content:
+                'Last-resort battery percentage where Windows forces Hibernate (S4) to save your open work to disk before the battery runs completely empty.',
+            }}
             right={
               <SegmentedControl
                 id="crit-pct"
@@ -252,6 +295,11 @@ export function PowerControlsPage({
             icon={<Lock size={15} strokeWidth={1.65} />}
             title="Require Password on Wakeup"
             hint="UAC prompt"
+            tooltip={{
+              title: 'Require Password on Wakeup',
+              content:
+                'Updates both Windows CONSOLELOCK and Modern Standby lock delay. Turn OFF to resume directly to your desktop when AC power wakes the laptop.',
+            }}
             right={
               <Toggle
                 checked={ws.RequirePasswordOnWake}
@@ -265,6 +313,11 @@ export function PowerControlsPage({
           <SettingRow
             icon={<Sparkles size={15} strokeWidth={1.65} />}
             title="Launch Daemon at Login"
+            tooltip={{
+              title: 'Launch Daemon at Login',
+              content:
+                'Starts the lightweight headless PowerGuard tray daemon (~5 MB RAM, 0% idle CPU) automatically whenever you sign in to Windows.',
+            }}
             right={
               <Toggle
                 checked={state.health.StartupTaskEnabled}
