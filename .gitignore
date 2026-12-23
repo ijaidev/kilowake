@@ -1,0 +1,5 @@
+# Runtime logs, state, and compiled binary (rebuild with build.ps1)
+*.log
+last-auto-sleep.txt
+PowerGuard.exe
+config.json
