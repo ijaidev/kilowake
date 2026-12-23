@@ -21,6 +21,7 @@ namespace PowerGuard.Host
         public static void Main(string[] args)
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string dataDir = ResolveDataDir(baseDir);
             string daemonExe = Path.Combine(baseDir, "PowerGuard.Daemon.exe");
 
             // Forward legacy --tray or --wake flags straight to the lightweight headless daemon!
@@ -55,7 +56,7 @@ namespace PowerGuard.Host
 
                 // Ensure headless daemon is running and get its local loopback endpoint
                 string url, token;
-                if (!EnsureDaemonRunning(baseDir, daemonExe, out url, out token))
+                if (!EnsureDaemonRunning(dataDir, daemonExe, out url, out token))
                 {
                     MessageBox.Show("Could not start PowerGuard.Daemon.exe.", "PowerGuard", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
@@ -68,7 +69,7 @@ namespace PowerGuard.Host
                     return;
                 }
 
-                string backdrop = ReadBackdropPreference(Path.Combine(baseDir, "config.json"));
+                string backdrop = ReadBackdropPreference(Path.Combine(dataDir, "config.json"));
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
@@ -103,11 +104,21 @@ namespace PowerGuard.Host
             }
         }
 
-        private static bool EnsureDaemonRunning(string baseDir, string daemonExe, out string url, out string token)
+        private static string ResolveDataDir(string baseDir)
+        {
+            if (File.Exists(Path.Combine(baseDir, "portable.flag"))) return baseDir;
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "PowerGuard");
+            try { Directory.CreateDirectory(dir); } catch { }
+            return dir;
+        }
+
+        private static bool EnsureDaemonRunning(string dataDir, string daemonExe, out string url, out string token)
         {
             url = string.Empty;
             token = string.Empty;
-            string epPath = Path.Combine(baseDir, "daemon-endpoint.json");
+            string epPath = Path.Combine(dataDir, "daemon-endpoint.json");
 
             if (TryReadValidEndpoint(epPath, out url, out token)) return true;
 

@@ -40,11 +40,52 @@ namespace PowerGuard.Daemon
         }
 
         public static string BaseDir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
-        public static string ConfigPath { get { return Path.Combine(BaseDir, "config.json"); } }
-        public static string LogPath { get { return Path.Combine(BaseDir, "powerguard.log"); } }
-        public static string SessionsPath { get { return Path.Combine(BaseDir, "sessions.json"); } }
-        public static string AutoSleepMarkerPath { get { return Path.Combine(BaseDir, "last-auto-sleep.txt"); } }
-        public static string EndpointPath { get { return Path.Combine(BaseDir, "daemon-endpoint.json"); } }
+
+        private static string _resolvedDataDir;
+        public static string DataDir
+        {
+            get
+            {
+                if (_resolvedDataDir != null) return _resolvedDataDir;
+                if (File.Exists(Path.Combine(BaseDir, "portable.flag")))
+                {
+                    _resolvedDataDir = BaseDir;
+                    return _resolvedDataDir;
+                }
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "PowerGuard");
+                try { Directory.CreateDirectory(dir); } catch { }
+                MigrateLegacyData(BaseDir, dir);
+                _resolvedDataDir = dir;
+                return _resolvedDataDir;
+            }
+        }
+
+        private static void MigrateLegacyData(string legacyDir, string targetDir)
+        {
+            try
+            {
+                if (string.Equals(legacyDir.TrimEnd('\\'), targetDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+                string[] files = new string[] { "config.json", "sessions.json", "powerguard.log" };
+                for (int i = 0; i < files.Length; i++)
+                {
+                    string src = Path.Combine(legacyDir, files[i]);
+                    string dst = Path.Combine(targetDir, files[i]);
+                    if (File.Exists(src) && !File.Exists(dst))
+                    {
+                        try { File.Copy(src, dst, false); } catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public static string ConfigPath { get { return Path.Combine(DataDir, "config.json"); } }
+        public static string LogPath { get { return Path.Combine(DataDir, "powerguard.log"); } }
+        public static string SessionsPath { get { return Path.Combine(DataDir, "sessions.json"); } }
+        public static string AutoSleepMarkerPath { get { return Path.Combine(DataDir, "last-auto-sleep.txt"); } }
+        public static string EndpointPath { get { return Path.Combine(DataDir, "daemon-endpoint.json"); } }
 
         public static AppConfig Load()
         {

@@ -5,11 +5,15 @@ sessions.json
 daemon-endpoint.json
 config.json
 windows-battery-report.html
+portable.flag
 
 # Build artifacts & dependencies
 PowerGuard.exe
 PowerGuard.Daemon.exe
+Uninstall.exe
 *.dll
+assets/*.ico
+dist/
 web/
 lib/
 ui/node_modules/

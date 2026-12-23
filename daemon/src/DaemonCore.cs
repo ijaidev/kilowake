@@ -705,7 +705,7 @@ namespace PowerGuard.Daemon
             }
             if (a == "open-folder")
             {
-                try { Process.Start("explorer.exe", AppConfig.BaseDir); } catch { }
+                try { Process.Start("explorer.exe", AppConfig.DataDir); } catch { }
                 return new SimpleResp { ok = true, message = "Opened folder" };
             }
             if (a == "clear-log") { AppLogger.Clear(); return new SimpleResp { ok = true, message = "Log cleared" }; }

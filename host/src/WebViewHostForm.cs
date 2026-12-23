@@ -65,7 +65,12 @@ namespace PowerGuard.Host
             MinimumSize = new Size((int)Math.Round(940 * dpiScale), (int)Math.Round(600 * dpiScale));
             BackColor = Color.Black; // Required for DWM full-frame Acrylic/Mica glass
             DoubleBuffered = true;
-            try { Icon = CreateAppIcon(); } catch { }
+            try
+            {
+                Icon embedded = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                Icon = embedded ?? CreateAppIcon();
+            }
+            catch { }
 
             _webView = new WebView2Control();
             _webView.Dock = DockStyle.Fill;

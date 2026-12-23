@@ -1,27 +1,37 @@
-# PowerGuard v4.0 — Native WebView2 Liquid Glass Power Command Center
+# PowerGuard — Native WebView2 Liquid Glass Power Command Center
 
-A clean **2-process Windows 11 Power Command Center**:
-1. **`PowerGuard.Daemon.exe`** *(~75 KB binary, ~10 MB background RAM, **0% idle CPU**)* — Headless native Win32/C# daemon that stays in the system tray 24/7, driven by kernel `WM_POWERBROADCAST` events, `PowerCreateRequest`, `IOCTL_BATTERY_QUERY_INFORMATION`, `CallNtPowerInformation`, and Task Scheduler COM.
-2. **`PowerGuard.exe`** *(Native WebView2 Liquid Glass host + React 19 + TypeScript + Tailwind CSS v4 + Motion 15 + Lucide)* — Reuses Windows 11's built-in Edge WebView2 (~2–3 MB total footprint instead of Electron's ~200 MB) and **exits completely when closed (0 MB UI RAM in background)**.
+A lightweight **2-process Windows 11 Power & Battery Automation Suite**:
+1. **`PowerGuard.Daemon.exe`** *(~104 KB binary, ~5 MB idle tray RAM, **0% idle CPU**)* — Headless native Win32/C# daemon driven by kernel `WM_POWERBROADCAST` events, `PowerCreateRequest`, `IOCTL_BATTERY_QUERY_INFORMATION`, `CallNtPowerInformation`, `PowerGetActualOverlayScheme`, and Task Scheduler COM.
+2. **`PowerGuard.exe`** *(Native WebView2 Liquid Glass host + React 19 + TypeScript + Tailwind CSS v4 + Motion 15 + Lucide)* — Reuses Windows 11's built-in Edge WebView2 (**~584 KB single-file installer** instead of Electron's ~200 MB) and **exits completely when closed (0 MB UI RAM in background)**.
 
-## Tech Stack (Latest)
-- **Frontend (`ui/`):** React 19, TypeScript, Vite 8, Tailwind CSS v4 (`@tailwindcss/vite`, CSS-first `@theme`), Motion (`motion/react` v15), Lucide React.
-- **Native UI Host (`host/`):** Frameless Windows 11 DWM Acrylic/Mica host (`DWMWA_SYSTEMBACKDROP_TYPE`, `DWMWA_WINDOW_CORNER_PREFERENCE`) + transparent `Microsoft.Web.WebView2` (`SetVirtualHostNameToFolderMapping`).
-- **Headless Daemon (`daemon/`):** Pure Win32/C# zero-polling power engine + authenticated loopback HTTP JSON API (`127.0.0.1` + per-session token).
+## Install (Recommended)
+Download **`PowerGuard-Setup-vX.Y.Z.exe`** from [GitHub Releases](https://github.com/ijaidev/powerguard/releases) and run it:
+- Installs per-user to `%LocalAppData%\Programs\PowerGuard` (no admin required).
+- Creates Start Menu & Desktop shortcuts and registers in **Windows Settings → Apps → Installed apps** with a clean one-click uninstaller.
+- Preserves settings, logs, and outage history in `%LocalAppData%\PowerGuard` across updates.
+- Supports silent install/uninstall: `PowerGuard-Setup-vX.Y.Z.exe --silent` / `Uninstall.exe --silent`.
 
-## Build & Install (Windows 11)
+## Build from Source (Windows 11)
 ```powershell
-# 1. Build React UI + PowerGuard.Daemon.exe + PowerGuard.exe
+# Builds UI, Daemon, WebView2 Host, Uninstall.exe, dist\PowerGuard-Setup-v<ver>.exe, and portable ZIP
 powershell -ExecutionPolicy Bypass -File .\build.ps1
-
-# 2. Register Scheduled Tasks (headless daemon at login + Event 105 Wake-on-AC)
-powershell -ExecutionPolicy Bypass -File .\install-tasks.ps1
-
-# 3. Launch PowerGuard
-.\PowerGuard.exe
 ```
 
-## Uninstall
+## Automated Releases (Changelog-Driven)
+Releases are driven automatically by [`CHANGELOG.md`](./CHANGELOG.md):
+1. Add upcoming changes under `## [Unreleased]`.
+2. Move them into a new top SemVer section (`## [X.Y.Z] - YYYY-MM-DD`) — or run:
+   ```powershell
+   .\scripts\release.ps1 -PromoteVersion 4.3.0
+   ```
+3. Push to `main`. GitHub Actions (`.github/workflows/release.yml`) automatically:
+   - Validates SemVer format, non-empty release notes, strict monotonicity (`new > latest tag`), and tag/release uniqueness.
+   - Cleanly skips if only `[Unreleased]` changed.
+   - Builds `PowerGuard-Setup-vX.Y.Z.exe`, `PowerGuard-Portable-vX.Y.Z.zip`, and `SHA256SUMS.txt` on `windows-latest`.
+   - Creates annotated tag `vX.Y.Z` and publishes the GitHub Release with all assets attached.
+
+You can also validate or run a release locally:
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\uninstall-tasks.ps1
+.\scripts\release.ps1 -DryRun   # Validate CHANGELOG.md against GitHub tags without releasing
+.\scripts\release.ps1           # Build, tag, and publish release locally via gh CLI
 ```

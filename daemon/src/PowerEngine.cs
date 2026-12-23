@@ -620,7 +620,7 @@ namespace PowerGuard.Daemon
 
         public static string GenerateBatteryReport()
         {
-            string outPath = Path.Combine(AppConfig.BaseDir, "windows-battery-report.html");
+            string outPath = Path.Combine(AppConfig.DataDir, "windows-battery-report.html");
             int ec;
             RunHiddenCommand("powercfg.exe", string.Format("/batteryreport /output \"{0}\"", outPath), out ec);
             return (ec == 0 && File.Exists(outPath)) ? outPath : null;

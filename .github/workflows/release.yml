@@ -1,0 +1,164 @@
+name: Changelog Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Validate changelog and build installer without tagging or creating a GitHub Release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: powerguard-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-and-release:
+    name: Validate Changelog, Build Installer & Publish Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository (full history & tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch all tags
+        shell: pwsh
+        run: git fetch --tags --force
+
+      - name: Parse & validate CHANGELOG.md
+        id: changelog
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tags = @(git tag --list)
+
+          # Compute CHANGELOG.md diff for push events so editing only [Unreleased] cleanly skips,
+          # while introducing a duplicate/older version heading fails loudly!
+          $diffText = ''
+          if ($env:EVENT_NAME -eq 'push' -and $env:BEFORE_SHA -and $env:BEFORE_SHA -ne '0000000000000000000000000000000000000000') {
+            $diffText = (git diff "$($env:BEFORE_SHA)..$($env:CURRENT_SHA)" -- CHANGELOG.md) -join "`n"
+          }
+
+          $json = & .\scripts\parse-changelog.ps1 `
+            -ChangelogPath .\CHANGELOG.md `
+            -ExistingTags $tags `
+            -DiffText $diffText `
+            -AsJson
+
+          $res = $json | ConvertFrom-Json
+          Write-Host "Changelog check: $($res.Reason)"
+          Write-Host "  Top version: $($res.Version) ($($res.Tag))"
+          Write-Host "  Latest tag:  $($res.LatestTag)"
+          Write-Host "  ShouldRelease: $($res.ShouldRelease)"
+
+          if ($res.ShouldRelease) {
+            # Double-check via GitHub API that neither a tag nor a GitHub Release exists for this tag
+            $null = gh api "repos/${{ github.repository }}/releases/tags/$($res.Tag)" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              throw "Release '$($res.Tag)' already exists on GitHub!"
+            }
+          }
+
+          "should_release=$($res.ShouldRelease.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$($res.Version)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$($res.Tag)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          [System.IO.File]::WriteAllText("$env:RUNNER_TEMP\release-notes.md", $res.Notes, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Skip notice (no new version released)
+        if: steps.changelog.outputs.should_release != 'true'
+        shell: pwsh
+        run: Write-Host "No new version in CHANGELOG.md to release. Exiting cleanly."
+
+      - name: Setup Node.js 22
+        if: steps.changelog.outputs.should_release == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build PowerGuard, Windows Installer & Portable ZIP
+        if: steps.changelog.outputs.should_release == 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\build.ps1 -Version "${{ steps.changelog.outputs.version }}"
+
+      - name: Upload build artifacts (CI preview)
+        if: steps.changelog.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PowerGuard-v${{ steps.changelog.outputs.version }}
+          path: |
+            dist/PowerGuard-Setup-v${{ steps.changelog.outputs.version }}.exe
+            dist/PowerGuard-Portable-v${{ steps.changelog.outputs.version }}.zip
+            dist/SHA256SUMS.txt
+
+      - name: Create & push annotated Git tag
+        if: steps.changelog.outputs.should_release == 'true' && inputs.dry_run != true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "${{ steps.changelog.outputs.tag }}"
+
+          # Final safety check right before pushing tag
+          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+          if ($remoteTag) {
+            throw "Tag '$tag' already exists on origin! Aborting to prevent overwrite."
+          }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a $tag -m "Release PowerGuard $tag" "${{ github.sha }}"
+          git push origin "refs/tags/$tag"
+
+      - name: Create GitHub Release & upload Windows Installer
+        if: steps.changelog.outputs.should_release == 'true' && inputs.dry_run != true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = "${{ steps.changelog.outputs.version }}"
+          $tag = "${{ steps.changelog.outputs.tag }}"
+          $notes = Get-Content -LiteralPath "$env:RUNNER_TEMP\release-notes.md" -Raw
+          $sums  = (Get-Content -LiteralPath ".\dist\SHA256SUMS.txt" -Raw).Trim()
+
+          $bt = [char]96
+          $fence = "$bt$bt$bt"
+          $bodyLines = @(
+            $notes.Trim(),
+            '',
+            '---',
+            '',
+            '### Downloads',
+            "- **${bt}PowerGuard-Setup-v$ver.exe${bt}** — One-click Windows 11/10 installer (Start Menu shortcut, Installed Apps entry, uninstaller, preserves settings across updates).",
+            "- **${bt}PowerGuard-Portable-v$ver.zip${bt}** — Standalone portable archive (${bt}portable.flag${bt} included).",
+            '',
+            '### SHA-256 Checksums',
+            "${fence}text",
+            $sums,
+            $fence
+          )
+          $bodyPath = "$env:RUNNER_TEMP\final-release-body.md"
+          [System.IO.File]::WriteAllText($bodyPath, ($bodyLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+
+          gh release create $tag `
+            --title "PowerGuard $tag" `
+            --notes-file $bodyPath `
+            ".\dist\PowerGuard-Setup-v$ver.exe" `
+            ".\dist\PowerGuard-Portable-v$ver.zip" `
+            ".\dist\SHA256SUMS.txt"
