@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+### Fixed
+- **DC-Dimmed → AC Handoff Accidental Sleep on Modern Standby:** Fixed a bug where restoring AC power while dimmed in Battery Background mode sent `SC_MONITORPOWER` (`MONITOR_OFF`), which Windows 11 Modern Standby interprets as `SleepButton` and follows with `PBT_APMSUSPEND` — putting the laptop into full sleep and causing `Only Wake After Auto-Sleep` to skip future AC wakeups. KiloWake now switches cleanly to AC `ExecutionRequired` while holding `0%` brightness until Windows' own natural AC Display Off idle timeout powers off the panel (with instant `250 ms` restore on user input or display wake).
+- **AC Screen-Off → Battery Takeover Brightness Preservation:** Prevented `GUID_CONSOLE_DISPLAY_STATE` from prematurely un-dimming the panel during KiloWake's own AC screen-off → DC `0%`-dim takeover, and moved `WakeDisplayOnly()` outside the state lock.
+- **Auto-Sleep Marker Race Hardening:** Armed Modern Standby auto-sleep state before invoking `TriggerSleep` so synchronous `WM_POWERBROADCAST` events can never prematurely clear `last-auto-sleep.txt`.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

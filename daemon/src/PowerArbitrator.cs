@@ -36,6 +36,8 @@ namespace KiloWake.Daemon
         private bool _energySaverOn;
         private bool _dcDimEligible;
         private bool _dcDimActive;
+        private bool _acDimHandoffActive;
+        private DateTime _suppressDisplayOnRestoreUntil = DateTime.MinValue;
         private int _savedBrightness = -1;
         private int _savedKbdLevel = -1;
         private uint _dimStartInputTick;
@@ -93,8 +95,8 @@ namespace KiloWake.Daemon
                 }
             }
         }
-        public bool NeedsDimTimer { get { lock (_lock) { return _dcDimEligible || _dcDimActive; } } }
-        public bool IsDcDimActive { get { lock (_lock) { return _dcDimActive; } } }
+        public bool NeedsDimTimer { get { lock (_lock) { return _dcDimEligible || _dcDimActive || _acDimHandoffActive; } } }
+        public bool IsDimActive { get { lock (_lock) { return _dcDimActive || _acDimHandoffActive; } } }
 
         public int SnoozeRemainingMin
         {
@@ -248,6 +250,7 @@ namespace KiloWake.Daemon
         {
             bool triggerResume = false;
             bool triggerEval = false;
+            bool syncNeeded = false;
             lock (_lock)
             {
                 int prev = _displayState;
@@ -255,20 +258,37 @@ namespace KiloWake.Daemon
 
                 if (newState == 0)
                 {
-                    // Hardware display turned OFF (AC/DC auto screen-off or Display Off button) -> turn off keyboard backlight too!
+                    // Hardware display turned OFF (Windows natural AC Idle Timeout or manual Display Off):
+                    // complete any pending AC dim handoff while keeping _savedBrightness & _savedKbdLevel for wake.
+                    if (_acDimHandoffActive)
+                    {
+                        _acDimHandoffActive = false;
+                        syncNeeded = true;
+                    }
+                    _suppressDisplayOnRestoreUntil = DateTime.MinValue;
                     DimKeyboardBacklightLocked("DisplayOff");
                 }
                 else if (prev == 0 && newState != 0)
                 {
-                    // Hardware display turned BACK ON -> restore any deferred screen brightness & keyboard backlight!
-                    RestoreHardwareLocked("DisplayOn", false);
-                    if (_inAutoModernStandby) triggerResume = true;
-                    else triggerEval = true;
+                    if (DateTime.Now < _suppressDisplayOnRestoreUntil)
+                    {
+                        // Display woke due to KiloWake's own AC->DC seamless 0%-dim takeover; keep 0% dim intact.
+                        _suppressDisplayOnRestoreUntil = DateTime.MinValue;
+                        _dimStartInputTick = HardwareControl.GetLastInputTick();
+                    }
+                    else
+                    {
+                        // Hardware display turned BACK ON -> restore any deferred screen brightness & keyboard backlight!
+                        RestoreHardwareLocked("DisplayOn", false);
+                        if (_inAutoModernStandby) triggerResume = true;
+                        else triggerEval = true;
+                    }
                 }
             }
 
             if (triggerResume) OnSystemResumed("DisplayWake");
             else if (triggerEval) Evaluate(true);
+            else if (syncNeeded) _syncTimers();
         }
 
         public void OnLidStateChanged(bool open) { lock (_lock) { _lidOpen = open; } }
@@ -325,6 +345,8 @@ namespace KiloWake.Daemon
                     _keepAwakeActive = false;
                     _keepAwakeAppliedMode = string.Empty;
                     _dcDimEligible = false;
+                    _inAutoModernStandby = PowerEngine.IsModernStandby();
+                    _sleepStartInputTick = HardwareControl.GetLastInputTick();
                 }
                 bool modern = PowerEngine.TriggerSleep(_getHwnd(), s.Percent, true);
                 lock (_lock)
@@ -341,36 +363,48 @@ namespace KiloWake.Daemon
 
         public void OnDimTimerTick()
         {
+            bool syncNeeded = false;
             lock (_lock)
             {
-                if (!_dcDimEligible)
+                if (_acDimHandoffActive)
+                {
+                    if (HardwareControl.GetLastInputTick() != _dimStartInputTick)
+                    {
+                        RestoreHardwareLocked("UserInput", true);
+                        _statusText = (_config.KeepAwakeMode == "Execution") ? "Background Active" : "Keeping Awake";
+                        syncNeeded = true;
+                    }
+                }
+                else if (!_dcDimEligible)
                 {
                     if (_dcDimActive) RestoreHardwareLocked("DcDimNoLongerEligible", true);
-                    _syncTimers();
-                    return;
+                    syncNeeded = true;
                 }
-
-                if (_dcDimActive)
+                else if (_dcDimActive)
                 {
                     if (HardwareControl.GetLastInputTick() != _dimStartInputTick)
                     {
                         RestoreHardwareLocked("UserInput", true);
                         _statusText = "Awake · Sleep <= " + _config.BatteryThresholdPercent + "%";
                     }
-                    return;
                 }
-
-                WindowsPowerSettings ws = _getWinSettings();
-                int timeoutSec = (ws != null) ? ws.DisplayTimeoutDcSec : 180;
-                if (timeoutSec <= 0) return; // Windows On Battery Display Off = Never
-
-                uint idleMs = HardwareControl.GetIdleMilliseconds();
-                if (idleMs >= (uint)(timeoutSec * 1000))
+                else
                 {
-                    EnterDcDimLocked(string.Format("Idle {0}s matching DC Display Off", timeoutSec));
-                    _statusText = "Dimmed · Sleep <= " + _config.BatteryThresholdPercent + "%";
+                    WindowsPowerSettings ws = _getWinSettings();
+                    int timeoutSec = (ws != null) ? ws.DisplayTimeoutDcSec : 180;
+                    if (timeoutSec > 0) // 0 = Windows On Battery Display Off is Never
+                    {
+                        uint idleMs = HardwareControl.GetIdleMilliseconds();
+                        if (idleMs >= (uint)(timeoutSec * 1000))
+                        {
+                            EnterDcDimLocked(string.Format("Idle {0}s matching DC Display Off", timeoutSec));
+                            _statusText = "Dimmed · Sleep <= " + _config.BatteryThresholdPercent + "%";
+                            syncNeeded = true;
+                        }
+                    }
                 }
             }
+            if (syncNeeded) _syncTimers();
         }
 
         // ==================== CORE PRIORITY ARBITRATION ====================
@@ -383,7 +417,7 @@ namespace KiloWake.Daemon
             bool notifyPreSleep = false;
             int notifyPct = 0, notifyGrace = 0;
             bool triggerAutoSleepNow = false;
-            bool turnOffDisplayForAcHandoff = false;
+            bool wakeDisplayForAcToDcTakeover = false;
             bool userWokeFromAutoStandby = false;
 
             lock (_lock)
@@ -437,25 +471,47 @@ namespace KiloWake.Daemon
 
                 _dcDimEligible = wantDcDim;
                 string effectiveReqMode = wantDcDim ? "Display (Dim)" : _config.KeepAwakeMode;
+                int acDisplayOffSec = (ws != null) ? ws.DisplayTimeoutAcSec : 0;
+                bool acWantsScreenOffBg = keepOnAc && (_config.KeepAwakeMode == "Execution") && (acDisplayOffSec > 0);
 
-                // ---- Handle DC -> AC Transition Seamlessly ----
+                // ---- Handle DC <-> AC Dim State Handoff Seamlessly ----
                 if (transitionedDcToAc && wasDcDimmed)
                 {
-                    int acDisplayOffSec = (ws != null) ? ws.DisplayTimeoutAcSec : 0;
-                    bool acWantsScreenOffBg = keepOnAc && (_config.KeepAwakeMode == "Execution") && (acDisplayOffSec > 0);
                     if (acWantsScreenOffBg)
                     {
-                        // Zero-flash handoff: switch from DC 0%-dim directly into AC hardware Screen-Off + Execution!
-                        // Keep _savedBrightness & _savedKbdLevel intact so when user wakes display later they restore cleanly.
+                        // Zero-flash, Modern Standby-safe handoff:
+                        // Switch from DC 0%-dim to AC Execution WITHOUT calling SC_MONITORPOWER (which Windows
+                        // Modern Standby treats as SleepButton and forces PBT_APMSUSPEND sleep).
+                        // Keep brightness at 0% until Windows' natural AC Display Off idle timeout powers
+                        // off the panel (Event 506: Idle Timeout) or the user touches mouse/keyboard.
                         _dcDimActive = false;
-                        turnOffDisplayForAcHandoff = true;
-                        AppLogger.Log("Power", "AC restored while DC-dimmed — handing off seamlessly to AC Background (Display Off).", _config.EnableLogging);
+                        _acDimHandoffActive = true;
+                        _dimStartInputTick = HardwareControl.GetLastInputTick();
+                        AppLogger.Log("Power", "AC restored while DC-dimmed — switching to AC Execution (0% dim until Windows AC Display Off).", _config.EnableLogging);
                     }
                     else
                     {
                         // AC Screen+CPU or AC Display Off=Never or KeepAwake=Off -> immediately restore full brightness & backlight
                         RestoreHardwareLocked("ACRestored", true);
                     }
+                }
+                else if (transitionedAcToDc && _acDimHandoffActive)
+                {
+                    if (wantDcDim)
+                    {
+                        // AC dropped again before Windows AC Display Off fired -> seamlessly resume Battery 0%-dim
+                        _acDimHandoffActive = false;
+                        _dcDimActive = true;
+                        AppLogger.Log("Power", "AC dropped during AC dim handoff — seamlessly resuming Battery 0%-dim.", _config.EnableLogging);
+                    }
+                    else
+                    {
+                        RestoreHardwareLocked(belowSafetyFloor ? "SafetyFloor" : (autoSleepWantsToAct ? "AutoSleepPriority" : "ModeChanged"), true);
+                    }
+                }
+                else if (_acDimHandoffActive && !acWantsScreenOffBg)
+                {
+                    RestoreHardwareLocked("ModeChanged", true);
                 }
                 else if (!wantDcDim && _dcDimActive)
                 {
@@ -482,8 +538,8 @@ namespace KiloWake.Daemon
                         // Immediately transition from AC screen-off straight into DC 0%-dimmed + keyboard off
                         // BEFORE Windows can enter Disconnected Modern Standby sleep!
                         EnterDcDimLocked("ACDroppedWhileScreenOff");
-                        HardwareControl.WakeDisplayOnly();
-                        _dimStartInputTick = HardwareControl.GetLastInputTick();
+                        _suppressDisplayOnRestoreUntil = DateTime.Now.AddSeconds(3);
+                        wakeDisplayForAcToDcTakeover = true;
                     }
                 }
 
@@ -561,6 +617,9 @@ namespace KiloWake.Daemon
                         // Restore brightness & keyboard level cleanly before entering sleep
                         RestoreHardwareLocked("AutoSleep", true);
                         ReleasePowerRequestLocked();
+                        // Arm auto-standby state BEFORE TriggerSleep so any synchronous WM_POWERBROADCAST never clears the marker
+                        _inAutoModernStandby = PowerEngine.IsModernStandby();
+                        _sleepStartInputTick = HardwareControl.GetLastInputTick();
                         triggerAutoSleepNow = true;
                         AppLogger.Log("Monitor", string.Format("Entering {0} (Unplugged, Battery={1}%).", PowerEngine.IsModernStandby() ? "Modern Standby (S0)" : "Sleep (S3)", pct), _config.EnableLogging);
                     }
@@ -583,9 +642,10 @@ namespace KiloWake.Daemon
                 OnSystemResumed("UserInput");
                 return;
             }
-            if (turnOffDisplayForAcHandoff)
+            if (wakeDisplayForAcToDcTakeover)
             {
-                HardwareControl.TurnScreenOff(_getHwnd());
+                HardwareControl.WakeDisplayOnly();
+                lock (_lock) { _dimStartInputTick = HardwareControl.GetLastInputTick(); }
             }
             if (notifyPreSleep && _notifyPreSleep != null)
             {
@@ -605,6 +665,7 @@ namespace KiloWake.Daemon
                 }
                 else
                 {
+                    lock (_lock) { _inAutoModernStandby = false; }
                     OnSystemResumed("S3Resume");
                 }
             }
@@ -668,17 +729,15 @@ namespace KiloWake.Daemon
 
         private void RestoreBrightnessLocked(string reason)
         {
+            _dcDimActive = false;
+            _acDimHandoffActive = false;
+            _suppressDisplayOnRestoreUntil = DateTime.MinValue;
             if (_savedBrightness >= 0)
             {
                 int target = _savedBrightness;
                 HardwareControl.SetScreenBrightness(target);
                 _savedBrightness = -1;
-                _dcDimActive = false;
                 AppLogger.Log("Power", string.Format("Restored screen brightness to {0}% ({1}).", target, reason), _config.EnableLogging);
-            }
-            else
-            {
-                _dcDimActive = false;
             }
         }
 

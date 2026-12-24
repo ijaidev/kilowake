@@ -177,7 +177,7 @@ namespace KiloWake.Daemon
             bool needDim = _arb.NeedsDimTimer;
             if (needDim)
             {
-                int desiredInterval = _arb.IsDcDimActive ? 250 : 1000;
+                int desiredInterval = _arb.IsDimActive ? 250 : 1000;
                 if (_dimTimer.Interval != desiredInterval) _dimTimer.Interval = desiredInterval;
                 if (!_dimTimer.Enabled) _dimTimer.Start();
             }
