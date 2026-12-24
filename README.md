@@ -1,5 +1,7 @@
 # KiloWake — Native WebView2 Liquid Glass Power Command Center
 
+**Website & Documentation:** [https://kilowake.jaidev.me](https://kilowake.jaidev.me)
+
 A lightweight **2-process Windows 11 Power & Battery Automation Suite**:
 1. **`KiloWake.Daemon.exe`** *(~104 KB binary, ~5 MB idle tray RAM, **0% idle CPU**)* — Headless native Win32/C# daemon driven by kernel `WM_POWERBROADCAST` events, `PowerCreateRequest`, `IOCTL_BATTERY_QUERY_INFORMATION`, `CallNtPowerInformation`, `PowerGetActualOverlayScheme`, and Task Scheduler COM.
 2. **`KiloWake.exe`** *(Native WebView2 Liquid Glass host + React 19 + TypeScript + Tailwind CSS v4 + Motion 15 + Lucide)* — Reuses Windows 11's built-in Edge WebView2 (**~584 KB single-file installer** instead of Electron's ~200 MB) and **exits completely when closed (0 MB UI RAM in background)**.

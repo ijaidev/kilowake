@@ -3,6 +3,7 @@ import path from 'node:path';
 
 export const SITE = {
   name: 'KiloWake',
+  siteUrl: 'https://kilowake.jaidev.me',
   tagline: 'Native Windows Power & Standby Automation',
   description:
     'Lightweight native Windows power automation: low-battery Modern Standby auto-sleep, instant AC wake, zero-flash AC/DC Keep Awake with 0% battery dim, HID LampArray keyboard backlight sync, and full Windows power controls.',
