@@ -135,13 +135,14 @@ export function loadChangelog(): { latestVersion: string; releases: ChangelogRel
     }
   }
 
-  const firstReleased = releases.find((r) => !r.isUnreleased);
+  const nonEmptyReleases = releases.filter((r) => r.entries.length > 0);
+  const firstReleased = nonEmptyReleases.find((r) => !r.isUnreleased);
   if (!firstReleased) {
     throw new Error('CHANGELOG.md has no released SemVer heading (e.g. ## [0.1.0]).');
   }
 
   return {
     latestVersion: firstReleased.version,
-    releases,
+    releases: nonEmptyReleases,
   };
 }
