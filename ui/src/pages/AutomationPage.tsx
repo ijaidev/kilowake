@@ -222,14 +222,16 @@ export function AutomationPage({
             title="Also Keep Awake on Battery"
             hint={
               cfg.AutoSleepEnabled
-                ? `Auto-releases for sleep at ≤ ${cfg.BatteryThresholdPercent}%`
+                ? cfg.KeepAwakeMode === 'Execution'
+                  ? `Dims to 0% after ${state.windowsSettings.DisplayTimeoutDcMin > 0 ? `${state.windowsSettings.DisplayTimeoutDcMin}m` : 'Never'} · Sleeps ≤ ${cfg.BatteryThresholdPercent}%`
+                  : `Auto-releases for sleep at ≤ ${cfg.BatteryThresholdPercent}%`
                 : 'Auto-releases above critical battery floor'
             }
             dimmed={!cfg.KeepAwakeOnAC}
             tooltip={{
-              title: 'Keep Awake on Battery (Auto-Sleep Safe)',
+              title: 'Keep Awake on Battery (Modern Standby Safe)',
               content:
-                'Extends Keep Awake while unplugged so you don\'t have to edit Windows\' idle timeouts. Automatically releases the moment battery reaches your Auto-Sleep threshold (or critical battery safety floor) so your laptop safely sleeps and wakes when AC returns.',
+                'Keeps your laptop awake on battery without editing Windows\' sleep timeouts, and automatically releases at your Auto-Sleep threshold so Modern Standby & Wake-on-AC still work. In Background mode on battery, this will NOT turn off the screen (Windows Modern Standby would force sleep) — instead, it dims brightness to minimum (0%) after your Windows "On Battery → Display Off" timeout and restores instantly on input.',
             }}
             right={
               <Toggle
@@ -245,7 +247,7 @@ export function AutomationPage({
             tooltip={{
               title: 'Screen + CPU vs Background',
               content:
-                'Screen + CPU keeps both display and apps awake. Background lets Windows turn off the display on your Display Off timeout while keeping CPU, scripts, and downloads running normally.',
+                'Screen + CPU keeps both display and apps awake normally on AC and Battery. Background turns off the screen on AC while apps run; on Battery (when enabled), it will NOT turn off the screen — instead it dims brightness to 0% after your Windows "On Battery → Display Off" duration to prevent Modern Standby sleep while saving maximum power.',
             }}
             right={
               <SegmentedControl

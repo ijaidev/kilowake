@@ -129,6 +129,7 @@ try {
     $tempFiles += $asmDaemon
     $daemonRefs = @(
         (Join-Path $FwDir 'Microsoft.CSharp.dll'),
+        (Join-Path $FwDir 'System.Management.dll'),
         (Join-Path $FwDir 'System.Windows.Forms.dll'),
         (Join-Path $FwDir 'System.Drawing.dll'),
         (Join-Path $FwDir 'System.Runtime.Serialization.dll'),

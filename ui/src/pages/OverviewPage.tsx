@@ -232,7 +232,7 @@ export function OverviewPage({
               ? 'Off'
               : cfg.KeepAwakeOnBattery
                 ? cfg.KeepAwakeMode === 'Execution'
-                  ? 'AC + Bat · Bg'
+                  ? 'AC + Bat · Dim'
                   : 'AC + Bat · Screen'
                 : cfg.KeepAwakeMode === 'Execution'
                   ? 'AC · Background'
@@ -241,7 +241,7 @@ export function OverviewPage({
           tooltip={{
             title: cfg.KeepAwakeOnBattery ? 'Keep Awake (AC + Battery)' : 'Keep Awake (AC Power Only)',
             content: cfg.KeepAwakeOnBattery
-              ? 'Holds a temporary Windows kernel PowerRequest on AC and battery without editing Windows Power Controls. Automatically yields to Auto-Sleep at your battery threshold.'
+              ? 'Keeps your laptop awake on AC and battery without editing Windows Power Controls. In Background mode on battery, this will NOT turn off the screen — instead it dims brightness to 0% after your On Battery Display Off timeout to prevent Modern Standby sleep, and auto-sleeps at your battery threshold.'
               : 'Holds a temporary Windows kernel PowerRequest while plugged in, overriding idle sleep without editing your Windows Power Controls. Enable "Also Keep Awake on Battery" in Automation to extend it on battery.',
           }}
           checked={cfg.KeepAwakeOnAC}

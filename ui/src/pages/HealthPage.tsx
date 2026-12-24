@@ -65,7 +65,7 @@ export function HealthPage({
         state.activePowerRequestMode === 'None'
           ? 'Idle (Battery)'
           : state.activePowerRequestMode,
-      tip: 'Shows the active Windows kernel PowerRequest held by Keep Awake on AC (and Battery when enabled): "Display" = screen + CPU, "Execution" = background only.',
+      tip: 'Shows the active Windows kernel PowerRequest held by Keep Awake: "Display" = screen + CPU, "Execution" = AC background (screen off), "Display (Dim)" = Battery background (dims to 0% instead of turning screen off to prevent Modern Standby sleep).',
     },
     {
       title: 'Wakeup Lock',

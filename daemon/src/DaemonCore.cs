@@ -69,6 +69,7 @@ namespace PowerGuard.Daemon
         private HttpListener _http;
         private Thread _httpThread;
         private System.Windows.Forms.Timer _countdownTimer;
+        private System.Windows.Forms.Timer _dimTimer;
         private System.Windows.Forms.Timer _trimTimer;
 
         private AppConfig _config;
@@ -83,6 +84,10 @@ namespace PowerGuard.Daemon
         private bool _trimmedSinceLastApi;
         private bool _keepAwakeActive;
         private string _keepAwakeAppliedMode = string.Empty;
+        private bool _batteryDimEligible;
+        private bool _batteryDimActive;
+        private int _savedBrightness = -1;
+        private uint _dimStartInputTick;
         private bool _inModernStandbySleep;
         private uint _sleepStartInputTick;
         private int _graceCountdown = -1;
@@ -124,6 +129,10 @@ namespace PowerGuard.Daemon
             // Timer ONLY runs during active countdowns (0 CPU wakeups otherwise!)
             _countdownTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _countdownTimer.Tick += delegate { OnCountdownTick(); };
+
+            // Lightweight DC idle-dim timer (ONLY runs when Keep Awake on Battery is active in Background mode!)
+            _dimTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            _dimTimer.Tick += delegate { OnBatteryDimTick(); };
 
             SetupTray();
             StartHttpServer();
@@ -234,6 +243,7 @@ namespace PowerGuard.Daemon
             {
                 BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
                 AppLogger.Log("Power", "Manual Modern Standby triggered from tray.", _config.EnableLogging);
+                ExitBatteryDim("ManualSleep");
                 _keepAwakeActive = false;
                 _inModernStandbySleep = false;
                 PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent, false);
@@ -282,8 +292,9 @@ namespace PowerGuard.Daemon
         {
             if (wParam == PowerEngine.PBT_APMSUSPEND)
             {
-                // If user manually put the system to sleep, clear any stale auto-sleep marker
-                // and release KeepAwake so plugging in AC won't wake a manual sleep.
+                // If user manually put the system to sleep, restore brightness if dimmed,
+                // clear any stale auto-sleep marker, and release KeepAwake.
+                ExitBatteryDim("ManualSleep");
                 if (!_inModernStandbySleep)
                 {
                     SleepSessionStore.ClearSleepMarker();
@@ -353,6 +364,80 @@ namespace PowerGuard.Daemon
             bool need = (_graceCountdown >= 0) || (_testSleepCountdown > 0) || (DateTime.Now < _cooldownUntil) || (DateTime.Now < _snoozeUntil) || _inModernStandbySleep;
             if (need && !_countdownTimer.Enabled) _countdownTimer.Start();
             else if (!need && _countdownTimer.Enabled) _countdownTimer.Stop();
+
+            bool needDim = _batteryDimEligible || _batteryDimActive;
+            if (needDim)
+            {
+                int desiredInterval = _batteryDimActive ? 250 : 1000;
+                if (_dimTimer.Interval != desiredInterval) _dimTimer.Interval = desiredInterval;
+                if (!_dimTimer.Enabled) _dimTimer.Start();
+            }
+            else if (_dimTimer.Enabled)
+            {
+                _dimTimer.Stop();
+            }
+        }
+
+        private void EnterBatteryDim(string reason)
+        {
+            if (_batteryDimActive) return;
+            int current = PowerEngine.GetScreenBrightness();
+            _savedBrightness = (current >= 0) ? current : 50;
+            if (PowerEngine.SetScreenBrightness(0))
+            {
+                _batteryDimActive = true;
+                _dimStartInputTick = PowerEngine.GetLastInputTick();
+                AppLogger.Log("Power", string.Format("Battery Background mode — dimmed screen to 0% ({0}, saved {1}%).", reason, _savedBrightness), _config.EnableLogging);
+                SyncCountdownTimer();
+            }
+        }
+
+        private void ExitBatteryDim(string reason)
+        {
+            if (!_batteryDimActive) return;
+            int target = (_savedBrightness >= 0) ? _savedBrightness : 50;
+            PowerEngine.SetScreenBrightness(target);
+            _batteryDimActive = false;
+            _savedBrightness = -1;
+            AppLogger.Log("Power", string.Format("Restored screen brightness to {0}% ({1}).", target, reason), _config.EnableLogging);
+            SyncCountdownTimer();
+        }
+
+        private void OnBatteryDimTick()
+        {
+            lock (_stateLock)
+            {
+                if (!_batteryDimEligible)
+                {
+                    ExitBatteryDim("ModeInactive");
+                    return;
+                }
+
+                if (_batteryDimActive)
+                {
+                    if (PowerEngine.GetLastInputTick() != _dimStartInputTick)
+                    {
+                        ExitBatteryDim("UserInput");
+                        _statusText = "Awake · Sleep <= " + _config.BatteryThresholdPercent + "%";
+                    }
+                    return;
+                }
+
+                if ((DateTime.Now - _lastWinSettingsRefresh).TotalSeconds >= 10 || _cachedWinSettings == null)
+                {
+                    _cachedWinSettings = PowerEngine.GetAllWindowsPowerSettings();
+                    _lastWinSettingsRefresh = DateTime.Now;
+                }
+                int timeoutSec = (_cachedWinSettings != null) ? _cachedWinSettings.DisplayTimeoutDcSec : 180;
+                if (timeoutSec <= 0) return; // Windows On Battery Display Off = Never -> do not auto-dim
+
+                uint idleMs = unchecked((uint)Environment.TickCount - PowerEngine.GetLastInputTick());
+                if (idleMs >= (uint)(timeoutSec * 1000))
+                {
+                    EnterBatteryDim(string.Format("Idle {0}s matching DC Display Off", timeoutSec));
+                    _statusText = "Dimmed · Sleep <= " + _config.BatteryThresholdPercent + "%";
+                }
+            }
         }
 
         private void OnCountdownTick()
@@ -364,6 +449,7 @@ namespace PowerGuard.Daemon
                 _testSleepCountdown = -1;
                 BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
                 AppLogger.Log("Health", "Running user-initiated Modern Standby test...", _config.EnableLogging);
+                ExitBatteryDim("TestSleep");
                 _keepAwakeActive = false;
                 _inModernStandbySleep = PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent, true);
                 _sleepStartInputTick = PowerEngine.GetLastInputTick();
@@ -426,19 +512,42 @@ namespace PowerGuard.Daemon
                     && batterySafe;
 
                 bool shouldKeep = keepOnAc || keepOnBattery;
-                string mode = _config.KeepAwakeMode;
-                if (shouldKeep != _keepAwakeActive || (shouldKeep && _keepAwakeAppliedMode != mode))
+                bool wantBatteryDim = keepOnBattery && (_config.KeepAwakeMode == "Execution");
+                _batteryDimEligible = wantBatteryDim;
+
+                // On Modern Standby DC, Windows forces sleep if hardware display is off.
+                // So Battery + Background mode holds Display PowerRequest ("Display (Dim)") and dims brightness to 0%
+                // after Windows' On Battery Display Off timeout instead of turning the panel off!
+                string effectiveMode = wantBatteryDim ? "Display (Dim)" : _config.KeepAwakeMode;
+                bool wasScreenOffBackgroundOnAc = (_displayState == 0) && _keepAwakeActive && (_keepAwakeAppliedMode == "Execution");
+
+                if (!wantBatteryDim && _batteryDimActive)
                 {
-                    PowerEngine.SetKeepAwake(shouldKeep, mode);
+                    ExitBatteryDim(snap.IsOnAC ? "ACRestored" : "BatteryRuleChanged");
+                }
+
+                if (shouldKeep != _keepAwakeActive || (shouldKeep && _keepAwakeAppliedMode != effectiveMode))
+                {
+                    PowerEngine.SetKeepAwake(shouldKeep, effectiveMode);
                     _keepAwakeActive = shouldKeep;
-                    _keepAwakeAppliedMode = shouldKeep ? mode : string.Empty;
+                    _keepAwakeAppliedMode = shouldKeep ? effectiveMode : string.Empty;
                     string logMsg = !shouldKeep
                         ? "Kernel PowerRequest released."
                         : (snap.IsOnAC
-                            ? ("AC connected — holding kernel PowerRequest (" + mode + ").")
-                            : string.Format("On battery ({0}%) — holding kernel PowerRequest ({1}) until <= {2}%.", pct, mode, _config.BatteryThresholdPercent));
+                            ? ("AC connected — holding kernel PowerRequest (" + effectiveMode + ").")
+                            : string.Format("On battery ({0}%) — holding kernel PowerRequest ({1}) until <= {2}%.", pct, effectiveMode, _config.BatteryThresholdPercent));
                     AppLogger.Log("Power", logMsg, _config.EnableLogging);
+
+                    // If AC just dropped while screen was off in AC Background mode, immediately wake the display
+                    // straight into 0% dimmed state so Windows doesn't drop into Disconnected Modern Standby sleep!
+                    if (wantBatteryDim && wasScreenOffBackgroundOnAc)
+                    {
+                        EnterBatteryDim("ACUnpluggedWhileScreenOff");
+                        PowerEngine.WakeDisplayOnly();
+                        _dimStartInputTick = PowerEngine.GetLastInputTick();
+                    }
                 }
+                SyncCountdownTimer();
 
                 // 2. Tray tooltip & themed menu status update (icon stays consistent brand shield)
                 _lastBatteryPct = pct;
@@ -509,6 +618,7 @@ namespace PowerGuard.Daemon
                     }
 
                     _graceCountdown = -1;
+                    ExitBatteryDim("AutoSleep");
                     AppLogger.Log("Monitor", string.Format("Entering {0} (Unplugged, Battery={1}%).", PowerEngine.IsModernStandby() ? "Modern Standby (S0)" : "Sleep (S3)", pct), _config.EnableLogging);
                     _keepAwakeActive = false;
                     bool isModern = PowerEngine.TriggerSleep(_msgForm.Handle, pct, true);
@@ -524,9 +634,11 @@ namespace PowerGuard.Daemon
                 else
                 {
                     _graceCountdown = -1;
-                    _statusText = shouldKeep
-                        ? ("Awake · Sleep <= " + _config.BatteryThresholdPercent + "%")
-                        : ("Sleep <= " + _config.BatteryThresholdPercent + "%");
+                    _statusText = _batteryDimActive
+                        ? ("Dimmed · Sleep <= " + _config.BatteryThresholdPercent + "%")
+                        : (shouldKeep
+                            ? ("Awake · Sleep <= " + _config.BatteryThresholdPercent + "%")
+                            : ("Sleep <= " + _config.BatteryThresholdPercent + "%"));
                     _statusTone = "amber";
                     SyncCountdownTimer();
                 }
@@ -700,6 +812,7 @@ namespace PowerGuard.Daemon
             {
                 BatteryTelemetry s = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
                 AppLogger.Log("Power", "Manual Modern Standby triggered from UI.", _config.EnableLogging);
+                ExitBatteryDim("ManualSleep");
                 _keepAwakeActive = false;
                 _inModernStandbySleep = false;
                 PowerEngine.TriggerSleep(_msgForm.Handle, s.Percent, false);
@@ -861,7 +974,9 @@ namespace PowerGuard.Daemon
             try { if (_http != null) { _http.Stop(); _http.Close(); } } catch { }
             try { if (File.Exists(AppConfig.EndpointPath)) File.Delete(AppConfig.EndpointPath); } catch { }
             try { _countdownTimer.Stop(); } catch { }
+            try { _dimTimer.Stop(); } catch { }
             try { _trimTimer.Stop(); } catch { }
+            ExitBatteryDim("DaemonShutdown");
             if (_powerReg != null) { _powerReg.Dispose(); _powerReg = null; }
             PowerEngine.DisposePowerRequest();
             if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; }

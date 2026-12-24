@@ -56,6 +56,7 @@ export interface WindowsPowerSettings {
   PowerButtonDc: number;
   DisplayTimeoutAcMin: number;
   DisplayTimeoutDcMin: number;
+  DisplayTimeoutDcSec?: number;
   SleepTimeoutAcMin: number;
   SleepTimeoutDcMin: number;
   HibernateTimeoutDcMin: number;

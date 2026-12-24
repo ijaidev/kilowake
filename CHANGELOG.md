@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Keep Awake on Battery (Auto-Sleep Safe):** Added an optional **Also Keep Awake on Battery** sub-setting under **Automation → Wake & Continuity → Keep Awake on AC** so you can keep your laptop awake on battery without modifying Windows' idle timeouts. Automatically yields to PowerGuard's low-battery Auto-Sleep threshold (and a hardware critical-battery safety floor) so your laptop safely enters Modern Standby and wakes when AC returns.
+- **Keep Awake on Battery with Minimum-Power Auto-Dim (Modern Standby Safe):** Added an optional **Also Keep Awake on Battery** sub-setting under **Automation → Wake & Continuity → Keep Awake on AC**. In **Screen + CPU** mode it keeps the screen awake normally; in **Background** mode on battery it prevents Windows 11 Modern Standby from forcing sleep by keeping the display active and automatically dimming hardware brightness to `0%` after your Windows **On Battery → Display Off** timeout (restoring exact brightness immediately on user input, AC reconnect, or before Auto-Sleep at `≤ 30%`).
 - **Loading States for Slow Actions:** Added spinning `Opening...` / `Optimizing...` loading states and instant toast feedback on the **Report / HTML Report** and **Optimize All** buttons while Windows generates the battery report.
 
 ### Changed

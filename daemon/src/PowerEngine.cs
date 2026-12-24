@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
@@ -56,6 +57,7 @@ namespace PowerGuard.Daemon
         [DataMember] public int PowerButtonDc { get; set; }
         [DataMember] public int DisplayTimeoutAcMin { get; set; }
         [DataMember] public int DisplayTimeoutDcMin { get; set; }
+        [DataMember] public int DisplayTimeoutDcSec { get; set; }
         [DataMember] public int SleepTimeoutAcMin { get; set; }
         [DataMember] public int SleepTimeoutDcMin { get; set; }
         [DataMember] public int HibernateTimeoutDcMin { get; set; }
@@ -482,7 +484,16 @@ namespace PowerGuard.Daemon
             s.PowerButtonAc = TryReadPowerSetting(GUID_SUB_BUTTONS, GUID_PBUTTONACTION, true, out v) ? (int)v : 1;
             s.PowerButtonDc = TryReadPowerSetting(GUID_SUB_BUTTONS, GUID_PBUTTONACTION, false, out v) ? (int)v : 1;
             s.DisplayTimeoutAcMin = TryReadPowerSetting(GUID_SUB_VIDEO, GUID_VIDEOIDLE, true, out v) ? SecToMin(v) : 0;
-            s.DisplayTimeoutDcMin = TryReadPowerSetting(GUID_SUB_VIDEO, GUID_VIDEOIDLE, false, out v) ? SecToMin(v) : 3;
+            if (TryReadPowerSetting(GUID_SUB_VIDEO, GUID_VIDEOIDLE, false, out v))
+            {
+                s.DisplayTimeoutDcSec = (int)v;
+                s.DisplayTimeoutDcMin = SecToMin(v);
+            }
+            else
+            {
+                s.DisplayTimeoutDcSec = 180;
+                s.DisplayTimeoutDcMin = 3;
+            }
             s.SleepTimeoutAcMin = TryReadPowerSetting(GUID_SUB_SLEEP, GUID_STANDBYIDLE, true, out v) ? SecToMin(v) : 0;
             s.SleepTimeoutDcMin = TryReadPowerSetting(GUID_SUB_SLEEP, GUID_STANDBYIDLE, false, out v) ? SecToMin(v) : 3;
             s.HibernateTimeoutDcMin = TryReadPowerSetting(GUID_SUB_SLEEP, GUID_HIBERNATEIDLE, false, out v) ? SecToMin(v) : 0;
@@ -505,27 +516,88 @@ namespace PowerGuard.Daemon
             return ec1 == 0 && ec2 == 0;
         }
 
+        public static int GetScreenBrightness()
+        {
+            try
+            {
+                ManagementScope scope = new ManagementScope(@"\\.\root\wmi");
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT CurrentBrightness FROM WmiMonitorBrightness")))
+                using (ManagementObjectCollection results = searcher.Get())
+                {
+                    foreach (ManagementObject obj in results)
+                    {
+                        try
+                        {
+                            object val = obj["CurrentBrightness"];
+                            if (val != null) return Convert.ToInt32(val);
+                        }
+                        finally { obj.Dispose(); }
+                    }
+                }
+            }
+            catch { }
+            return -1;
+        }
+
+        public static bool SetScreenBrightness(int percent)
+        {
+            byte target = (byte)Math.Max(0, Math.Min(100, percent));
+            try
+            {
+                ManagementScope scope = new ManagementScope(@"\\.\root\wmi");
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM WmiMonitorBrightnessMethods")))
+                using (ManagementObjectCollection results = searcher.Get())
+                {
+                    foreach (ManagementObject obj in results)
+                    {
+                        try
+                        {
+                            obj.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, target });
+                            return true;
+                        }
+                        finally { obj.Dispose(); }
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static void WakeDisplayOnly()
+        {
+            IntPtr res;
+            SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_ON), SMTO_ABORTIFHUNG, 1500, out res);
+            INPUT[] s1 = new INPUT[1]; s1[0].type = INPUT_MOUSE; s1[0].mi.dx = 1; s1[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+            SendInput(1, s1, Marshal.SizeOf(typeof(INPUT)));
+            Thread.Sleep(40);
+            INPUT[] s2 = new INPUT[1]; s2[0].type = INPUT_MOUSE; s2[0].mi.dx = -1; s2[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+            SendInput(1, s2, Marshal.SizeOf(typeof(INPUT)));
+        }
+
         public static void SetKeepAwake(bool enabled, string mode)
         {
             lock (PowerReqLock)
             {
                 if (!enabled) { ReleasePowerRequestLocked(); return; }
-                string desired = (mode == "Execution") ? "Execution" : "Display";
+                string desired = (mode == "Execution") ? "Execution" : ((mode == "Display (Dim)") ? "Display (Dim)" : "Display");
                 if (_powerReqHandle != IntPtr.Zero && _activePowerReqMode == desired) return;
                 ReleasePowerRequestLocked();
 
+                bool needDisplay = (desired != "Execution");
                 REASON_CONTEXT ctx = new REASON_CONTEXT
                 {
                     Version = 0,
                     Flags = 1,
-                    SimpleReasonString = (desired == "Display")
-                        ? "PowerGuard: Keeping system and display awake"
-                        : "PowerGuard: Keeping background execution active"
+                    SimpleReasonString = (desired == "Display (Dim)")
+                        ? "PowerGuard: Keeping battery system awake with minimum-power dimmed screen"
+                        : (needDisplay
+                            ? "PowerGuard: Keeping system and display awake"
+                            : "PowerGuard: Keeping background execution active")
                 };
 
                 _powerReqHandle = PowerCreateRequest(ref ctx);
                 if (_powerReqHandle == IntPtr.Zero || _powerReqHandle == new IntPtr(-1)) { _powerReqHandle = IntPtr.Zero; return; }
-                if (desired == "Display")
+                if (needDisplay)
                 {
                     _reqDisplayHeld = PowerSetRequest(_powerReqHandle, PowerRequestDisplayRequired);
                     _reqSystemHeld = PowerSetRequest(_powerReqHandle, PowerRequestSystemRequired);
