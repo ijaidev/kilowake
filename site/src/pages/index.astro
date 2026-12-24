@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getImage } from 'astro:assets';
+import { BrandLogo } from '../components/BrandLogo';
 import InteractiveShowcase, { type ShowcaseSlide } from '../components/InteractiveShowcase';
 import PrioritySimulator from '../components/PrioritySimulator';
 import { SITE, loadChangelog } from '../lib/site';
@@ -15,11 +16,11 @@ import trayShot from '../assets/screenshots/tray-menu.png';
 const { latestVersion } = loadChangelog();
 
 const [optOverview, optAuto, optPower, optHealth, optHistory, optTray] = await Promise.all([
-  getImage({ src: overviewShot, format: 'webp', width: 1600, quality: 90 }),
-  getImage({ src: automationShot, format: 'webp', width: 1600, quality: 90 }),
-  getImage({ src: powerShot, format: 'webp', width: 1600, quality: 90 }),
-  getImage({ src: healthShot, format: 'webp', width: 1600, quality: 90 }),
-  getImage({ src: historyShot, format: 'webp', width: 1600, quality: 90 }),
+  getImage({ src: overviewShot, format: 'webp', width: 1600, quality: 92 }),
+  getImage({ src: automationShot, format: 'webp', width: 1600, quality: 92 }),
+  getImage({ src: powerShot, format: 'webp', width: 1600, quality: 92 }),
+  getImage({ src: healthShot, format: 'webp', width: 1600, quality: 92 }),
+  getImage({ src: historyShot, format: 'webp', width: 1600, quality: 92 }),
   getImage({ src: trayShot, format: 'webp', width: 578, quality: 95 }),
 ]);
 
@@ -27,9 +28,7 @@ const slides: ShowcaseSlide[] = [
   {
     id: 'overview',
     label: 'Overview',
-    badge: 'Live Telemetry',
-    headline: 'Real-time wattage, charge curve & quick actions',
-    summary: 'Switch Windows Power Modes, toggle Auto-Sleep / Keep Awake, or trigger Sleep & HTML Report in one click.',
+    caption: 'Live wattage, charge state, Windows Power Mode, and instant actions.',
     src: optOverview.src,
     width: Number(optOverview.attributes.width) || overviewShot.width,
     height: Number(optOverview.attributes.height) || overviewShot.height,
@@ -37,29 +36,23 @@ const slides: ShowcaseSlide[] = [
   {
     id: 'automation',
     label: 'Automation',
-    badge: 'AC ↔ DC Engine',
-    headline: 'Wake on AC, Battery 0% Dim & Keyboard Backlight',
-    summary: 'Zero-flash handoff between AC screen-off and DC 0% dim while always prioritizing low-battery Auto-Sleep.',
+    caption: 'AC wake, 0% battery dim, and HID keyboard backlight in one view.',
     src: optAuto.src,
     width: Number(optAuto.attributes.width) || automationShot.width,
     height: Number(optAuto.attributes.height) || automationShot.height,
   },
   {
     id: 'power',
-    label: 'Power Controls',
-    badge: 'Win32 PowrProf',
-    headline: 'Every Windows lid, button & timeout policy unified',
-    summary: 'Configure AC & Battery policies, Battery Hibernate, Critical Safety, and Wake Lock without digging into Control Panel.',
+    label: 'Power',
+    caption: 'Lid, power button, display timeouts, and wake password policies.',
     src: optPower.src,
     width: Number(optPower.attributes.width) || powerShot.width,
     height: Number(optPower.attributes.height) || powerShot.height,
   },
   {
     id: 'health',
-    label: 'Battery & Health',
-    badge: 'IOCTL Diagnostics',
-    headline: 'Hardware wear, voltage & Wake-on-AC readiness',
-    summary: 'Inspect ACPI design vs. full capacity, verify Modern Standby S0 readiness, and one-click optimize Windows settings.',
+    label: 'Health',
+    caption: 'Direct ACPI battery wear diagnostics and one-click Wake-on-AC audit.',
     src: optHealth.src,
     width: Number(optHealth.attributes.width) || healthShot.width,
     height: Number(optHealth.attributes.height) || healthShot.height,
@@ -67,19 +60,15 @@ const slides: ShowcaseSlide[] = [
   {
     id: 'history',
     label: 'History',
-    badge: 'Event Timeline',
-    headline: 'Power outage logs & interactive battery sparkline',
-    summary: 'Track every auto-sleep duration, charge recovery delta, and filterable kernel power event log.',
+    caption: 'Outage timeline, battery sparkline, and filterable kernel power log.',
     src: optHistory.src,
     width: Number(optHistory.attributes.width) || historyShot.width,
     height: Number(optHistory.attributes.height) || historyShot.height,
   },
   {
     id: 'tray',
-    label: 'System Tray',
-    badge: 'Win11 DWM Glass',
-    headline: 'Native dark glass tray menu with live status',
-    summary: 'Single-click tray menu with battery header, Snooze Auto-Sleep submenu, Sleep Now, and Display Off.',
+    label: 'Tray',
+    caption: 'Single-click native Windows 11 dark glass tray menu with quick snooze.',
     src: optTray.src,
     width: Number(optTray.attributes.width) || trayShot.width,
     height: Number(optTray.attributes.height) || trayShot.height,
@@ -90,229 +79,138 @@ const slides: ShowcaseSlide[] = [
 const features = [
   {
     href: '/docs/auto-sleep-wake',
-    tag: 'P1 / P2 Core',
-    accent: 'emerald',
-    span: 'lg:col-span-2',
-    title: 'Auto-Sleep on Battery, Instant Wake on AC',
-    description:
-      'Enters true Modern Standby (S0) at your threshold (e.g., ≤ 30%) with grace delay and snooze, then wakes automatically via Windows Kernel-Power Event 105 when power returns — keeping every app right where you left off. Manual sleep stays safely asleep by default.',
-    points: ['Modern Standby S0 & S3', 'Manual sleep protection', 'Optional hands-free wake unlock'],
+    title: 'Auto-Sleep & Wake',
+    line: 'Modern Standby at ≤ 30%. Instant resume via Event 105 when AC returns.',
+    icon: 'moon',
   },
   {
     href: '/docs/keep-awake',
-    tag: 'AC ↔ DC Handoff',
-    accent: 'amber',
-    span: 'lg:col-span-2',
-    title: 'Keep Awake on AC & Battery (0% Dim Safe)',
-    description:
-      'Holds temporary kernel PowerRequests without altering your Windows power plan. On AC Background mode, turns off the display while apps run; on Battery, defeats Modern Standby forced-sleep by dimming WMI brightness to 0% after your DC Display Off timeout — while always yielding to Auto-Sleep.',
-    points: ['Zero-flash AC↔DC handoff', 'Respects Windows DC Display Off', 'Never overrides ≤ 30% Auto-Sleep'],
+    title: 'Keep Awake + 0% Dim',
+    line: 'Defeats Modern Standby forced-sleep on battery with zero-flash handoff.',
+    icon: 'sun',
   },
   {
     href: '/docs/keyboard-backlight',
-    tag: 'Standard HID + OEM',
-    accent: 'sky',
-    span: 'lg:col-span-1',
-    title: 'Auto-Off Keyboard Backlight',
-    description:
-      'Probes standard Windows 11 HID LampArray (Usage Page 0x59) first with pluggable OEM ACPI fallback. Turns off backlight on screen-off or battery dim and restores your exact previous level on wake.',
-    points: ['HID LampArray native', 'Pluggable provider interface'],
+    title: 'Keyboard Backlight',
+    line: 'Windows 11 HID LampArray turns off keys on dim and restores exact level.',
+    icon: 'keyboard',
   },
   {
     href: '/docs/power-controls',
-    tag: 'Native Win32 APIs',
-    accent: 'zinc',
-    span: 'lg:col-span-1',
-    title: 'Complete Windows Power Controls',
-    description:
-      'Control Windows 11 Power Modes (Efficiency / Balanced / Performance via PowerGetActualOverlayScheme), Lid Close, Power Button, timeouts, hibernate, and wake password lock in one glass surface.',
-    points: ['AC & Battery profiles', 'One-click Wake-on-AC Optimize All'],
+    title: 'Windows Power Policy',
+    line: 'Power Modes, lid close, timeouts, and wake lock via native PowrProf.',
+    icon: 'sliders',
   },
   {
     href: '/docs/battery-health',
-    tag: 'Hardware Telemetry',
-    accent: 'emerald',
-    span: 'lg:col-span-1',
-    title: 'Battery Health & Outage History',
-    description:
-      'Direct ACPI IOCTL_BATTERY_QUERY_INFORMATION readings for wear %, design capacity, voltage, and live wattage — paired with outage tracking, sparklines, and Windows HTML Battery Reports.',
-    points: ['Live mWh & voltage readout', 'Interactive outage timeline'],
+    title: 'Battery Diagnostics',
+    line: 'Real ACPI wear, voltage, HTML battery reports, and outage sparklines.',
+    icon: 'activity',
   },
   {
     href: '/docs/system-tray',
-    tag: 'Native DWM Menu',
-    accent: 'zinc',
-    span: 'lg:col-span-1',
-    title: 'Liquid Glass System Tray',
-    description:
-      'Unified curved shield icon and Windows 11 DWM rounded dark menu opening on single click. Monitor battery & mode at a glance, snooze auto-sleep, or blank the display instantly.',
-    points: ['Single-click dark glass menu', '30m / 1h / 2h Snooze submenu'],
+    title: 'Liquid Glass Tray',
+    line: 'Single-click DWM rounded dark menu with live status and quick snooze.',
+    icon: 'tray',
   },
 ];
-
-const accentRing: Record<string, string> = {
-  emerald: 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300',
-  amber: 'border-amber-400/25 bg-amber-400/10 text-amber-300',
-  sky: 'border-sky-400/25 bg-sky-400/10 text-sky-300',
-  zinc: 'border-white/15 bg-white/[0.06] text-zinc-300',
-};
 ---
 
 <BaseLayout>
-  <!-- HERO -->
-  <section class="hero-ambient relative overflow-hidden pt-16 pb-20 sm:pt-24 sm:pb-28">
-    <div class="bg-dot-grid pointer-events-none absolute inset-0 opacity-60"></div>
-
-    <div class="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+  <!-- CHAPTER 1: SCULPTURAL HERO -->
+  <section class="hero-zenith relative overflow-hidden pt-24 pb-28 sm:pt-32 sm:pb-36">
+    <div class="mx-auto max-w-6xl px-6 sm:px-8">
       <div class="mx-auto max-w-3xl text-center">
         <a
           href="/changelog"
-          class="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium whitespace-nowrap text-zinc-300 transition hover:border-white/25 hover:text-white"
+          class="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium whitespace-nowrap text-zinc-400 transition hover:border-white/20 hover:text-zinc-200"
         >
-          <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
-          <span>PowerGuard v{latestVersion}</span>
+          <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
+          <span>KiloWake v{latestVersion}</span>
           <span class="text-zinc-600">·</span>
-          <span class="text-zinc-400"><span class="hidden sm:inline">Open-Source </span>Windows 11/10 Suite</span>
+          <span>Windows 11 &amp; 10</span>
         </a>
 
-        <h1 class="text-chrome mt-6 text-4xl font-semibold tracking-[-0.038em] sm:text-6xl sm:leading-[1.06]" data-pagefind-meta="title:PowerGuard Home">
-          Zero-loss sleep.<br />Instant wake on AC.
+        <h1
+          class="text-chrome mt-8 text-5xl font-semibold tracking-[-0.045em] leading-[1.03] sm:text-7xl"
+          data-pagefind-meta="title:KiloWake"
+        >
+          Sleep without loss.<br />Wake on power.
         </h1>
 
-        <p class="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-zinc-400 sm:text-lg">
-          A lightweight native Windows power command center. Automatically enters Modern Standby before your battery drains, wakes right back to your open apps when power returns, and masters Keep Awake, 0% battery dim, and Windows power policies.
+        <p class="mx-auto mt-6 max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
+          Native Windows power automation. 5 MB in tray. Zero idle CPU.
         </p>
 
-        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <div class="mt-10 flex flex-wrap items-center justify-center gap-4">
           <a
             href={SITE.latestReleaseUrl}
             target="_blank"
             rel="noreferrer"
-            class="inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3 text-sm font-semibold text-zinc-950 shadow-[0_14px_40px_-10px_rgba(255,255,255,0.5)] transition hover:-translate-y-0.5 hover:bg-zinc-100"
+            class="inline-flex items-center gap-2.5 rounded-full bg-zinc-100 px-7 py-3 text-sm font-semibold text-zinc-950 shadow-[0_18px_48px_-14px_rgba(255,255,255,0.45)] transition hover:-translate-y-0.5 hover:bg-white"
           >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" x2="12" y1="15" y2="3" />
-            </svg>
-            Download Windows Installer
-            <span class="rounded-md bg-zinc-900/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-zinc-700">
-              ~610 KB
-            </span>
+            Download for Windows
           </a>
 
           <a
             href="/docs/getting-started"
-            class="glass-pill inline-flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-medium text-zinc-100 transition hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.08]"
+            class="inline-flex items-center gap-1.5 rounded-full px-5 py-3 text-sm font-medium text-zinc-400 transition hover:text-white"
           >
-            Read Documentation
+            Read the docs
             <span aria-hidden="true">→</span>
           </a>
         </div>
-
-        <!-- Footprint Telemetry Bar -->
-        <div class="mx-auto mt-10 grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            { value: '~5 MB', label: 'Idle Tray RAM' },
-            { value: '0%', label: 'Idle Daemon CPU' },
-            { value: '0 MB', label: 'UI RAM When Closed' },
-            { value: '~610 KB', label: 'Setup Installer' },
-          ].map((stat) => (
-            <div class="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-3 py-3">
-              <div class="tabular font-mono text-lg font-semibold text-white">{stat.value}</div>
-              <div class="mt-0.5 text-[11px] text-zinc-500">{stat.label}</div>
-            </div>
-          ))}
-        </div>
       </div>
 
-      <!-- Interactive 2x Retina Product Showcase -->
-      <div class="mt-14">
+      <!-- Product Hero Stage -->
+      <div class="mt-20 sm:mt-24">
         <InteractiveShowcase client:load slides={slides} />
       </div>
     </div>
   </section>
 
-  <!-- FEATURE BENTO GRID -->
-  <section id="features" class="border-t border-white/[0.06] py-20 sm:py-28">
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <div class="max-w-2xl">
-        <p class="font-mono text-xs font-medium tracking-wider text-emerald-300 uppercase">
-          Built for Real Windows Laptops
-        </p>
-        <h2 class="mt-2.5 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-          Every power control. Zero compromises.
-        </h2>
-        <p class="mt-3 text-base leading-relaxed text-zinc-400">
-          Engineered around standard Win32 kernel power events rather than polling loops or bloated Electron wrappers. Click any card to inspect the full feature guide.
-        </p>
-      </div>
-
-      <div class="mt-12 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {features.map((f) => (
-          <a
-            href={f.href}
-            class:list={[
-              'glass-panel glass-panel-hover group flex flex-col justify-between rounded-3xl p-6',
-              f.span,
-            ]}
-          >
-            <div>
-              <div class="flex items-center justify-between gap-2" data-pagefind-ignore>
-                <span
-                  class:list={[
-                    'rounded-full border px-2.5 py-0.5 font-mono text-[10.5px] font-medium',
-                    accentRing[f.accent],
-                  ]}
-                >
-                  {f.tag}
-                </span>
-                <span class="text-xs text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-white">
-                  Docs →
-                </span>
-              </div>
-
-              <h3 class="mt-4 text-lg font-semibold tracking-tight text-white">
-                {f.title}
-              </h3>
-              <p class="mt-2 text-sm leading-relaxed text-zinc-400">
-                {f.description}
-              </p>
+  <!-- CHAPTER 2: BORDERLESS SCULPTURAL METRICS -->
+  <section class="border-t border-white/[0.06] py-20 sm:py-28">
+    <div class="mx-auto max-w-5xl px-6 sm:px-8">
+      <div class="grid grid-cols-2 gap-y-12 sm:grid-cols-4 sm:divide-x sm:divide-white/[0.07]">
+        {[
+          { value: '5 MB', label: 'Idle tray memory' },
+          { value: '0%', label: 'Idle daemon CPU' },
+          { value: '0 MB', label: 'UI when closed' },
+          { value: '610 KB', label: 'Windows setup' },
+        ].map((m) => (
+          <div class="px-4 text-center sm:px-6">
+            <div class="tabular font-mono text-3xl font-semibold tracking-[-0.03em] text-zinc-100 sm:text-4xl">
+              {m.value}
             </div>
-
-            <div class="mt-5 flex flex-wrap gap-1.5 border-t border-white/[0.06] pt-4">
-              {f.points.map((pt) => (
-                <span class="rounded-lg border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[11px] text-zinc-300">
-                  {pt}
-                </span>
-              ))}
-            </div>
-          </a>
+            <div class="mt-2 text-xs text-zinc-500">{m.label}</div>
+          </div>
         ))}
       </div>
     </div>
   </section>
 
-  <!-- INTERACTIVE PRIORITY ENGINE SECTION -->
-  <section class="border-t border-white/[0.06] bg-[#08090e]/60 py-20 sm:py-28">
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <div class="mb-10 flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
-        <div class="max-w-2xl">
-          <p class="font-mono text-xs font-medium tracking-wider text-emerald-300 uppercase">
-            Deterministic State Machine
+  <!-- CHAPTER 3: INTERACTIVE PRIORITY ENGINE -->
+  <section class="border-t border-white/[0.06] py-28 sm:py-36">
+    <div class="mx-auto max-w-5xl px-6 sm:px-8">
+      <div class="mb-14 flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
+        <div class="max-w-xl">
+          <p class="font-mono text-[11px] font-medium tracking-[0.14em] text-emerald-400 uppercase">
+            Priority Engine
           </p>
-          <h2 class="mt-2.5 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-            Strict priority hierarchy that never fights you.
+          <h2 class="text-chrome mt-3 text-3xl font-semibold tracking-[-0.035em] sm:text-5xl">
+            Built to never fight Windows.
           </h2>
-          <p class="mt-3 text-base leading-relaxed text-zinc-400">
-            Flip the controls below to see how <code class="rounded border border-white/10 bg-white/[0.05] px-1.5 py-0.5 font-mono text-xs text-zinc-200">PowerArbitrator</code> resolves AC↔DC transitions, low-battery safety, and manual sleep protection.
+          <p class="mt-4 text-base text-zinc-400">
+            Test how KiloWake transitions across AC, 0% battery dim, manual sleep, and low-battery standby.
           </p>
         </div>
+
         <a
           href="/docs/architecture"
-          class="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-300 transition hover:text-emerald-200"
+          class="text-sm font-medium text-zinc-400 transition hover:text-white"
         >
-          Read Architecture Docs →
+          Architecture →
         </a>
       </div>
 
@@ -320,70 +218,131 @@ const accentRing: Record<string, string> = {
     </div>
   </section>
 
-  <!-- 2-PROCESS ARCHITECTURE COMPARISON -->
-  <section class="border-t border-white/[0.06] py-20 sm:py-28">
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-2xl text-center">
-        <p class="font-mono text-xs font-medium tracking-wider text-emerald-300 uppercase">
-          2-Process Native Split
+  <!-- CHAPTER 4: MINIMALIST HAIRLINE FEATURE GRID -->
+  <section id="features" class="border-t border-white/[0.06] py-28 sm:py-36">
+    <div class="mx-auto max-w-6xl px-6 sm:px-8">
+      <div class="max-w-xl">
+        <p class="font-mono text-[11px] font-medium tracking-[0.14em] text-emerald-400 uppercase">
+          Capabilities
         </p>
-        <h2 class="mt-2.5 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-          Liquid Glass aesthetics without Electron bloat.
+        <h2 class="text-chrome mt-3 text-3xl font-semibold tracking-[-0.035em] sm:text-5xl">
+          Every power control. Nothing extra.
         </h2>
-        <p class="mt-3 text-base leading-relaxed text-zinc-400">
-          PowerGuard separates its always-on kernel monitor from its WebView2 interface so closing the window reclaims 100% of UI memory immediately.
-        </p>
       </div>
 
-      <div class="mt-12 grid gap-5 lg:grid-cols-2">
-        <div class="glass-panel rounded-3xl p-6 sm:p-7">
-          <div class="flex items-center justify-between">
-            <span class="font-mono text-xs font-semibold text-emerald-300">PROCESS 01 · ALWAYS ON</span>
-            <span class="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 font-mono text-[11px] text-emerald-300">
-              ~5 MB RAM · 0% CPU
+      <div class="mt-16 grid grid-cols-1 overflow-hidden rounded-[28px] border border-white/[0.07] bg-white/[0.06] gap-px md:grid-cols-2 lg:grid-cols-3">
+        {features.map((f) => (
+          <a
+            href={f.href}
+            class="group flex flex-col justify-between bg-[#08090d] p-8 transition duration-300 hover:bg-[#0c0e14] sm:p-10"
+          >
+            <div>
+              <div class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition group-hover:border-white/15 group-hover:text-white">
+                {f.icon === 'moon' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                  </svg>
+                )}
+                {f.icon === 'sun' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 4h.01M20 12h.01M12 20h.01M4 12h.01M17.657 6.343h.01M17.657 17.657h.01M6.343 17.657h.01M6.343 6.343h.01" />
+                  </svg>
+                )}
+                {f.icon === 'keyboard' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="20" height="16" x="2" y="4" rx="2" />
+                    <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10" />
+                  </svg>
+                )}
+                {f.icon === 'sliders' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="21" x2="14" y1="4" y2="4" /><line x1="10" x2="3" y1="4" y2="4" />
+                    <line x1="21" x2="12" y1="12" y2="12" /><line x1="8" x2="3" y1="12" y2="12" />
+                    <line x1="21" x2="16" y1="20" y2="20" /><line x1="12" x2="3" y1="20" y2="20" />
+                    <line x1="14" x2="14" y1="2" y2="6" /><line x1="8" x2="8" y1="10" y2="14" /><line x1="16" x2="16" y1="18" y2="22" />
+                  </svg>
+                )}
+                {f.icon === 'activity' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+                  </svg>
+                )}
+                {f.icon === 'tray' && (
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="18" x="3" y="3" rx="3" />
+                    <path d="M3 15h18" />
+                  </svg>
+                )}
+              </div>
+
+              <h3 class="mt-6 text-base font-semibold tracking-[-0.015em] text-zinc-100">
+                {f.title}
+              </h3>
+              <p class="mt-2.5 text-sm leading-relaxed text-zinc-400">
+                {f.line}
+              </p>
+            </div>
+
+            <span
+              class="mt-7 inline-flex items-center gap-1 text-xs font-medium text-zinc-500 transition group-hover:text-zinc-200"
+              data-pagefind-ignore
+            >
+              Read guide <span class="transition group-hover:translate-x-0.5">→</span>
             </span>
-          </div>
-          <h3 class="mt-3 text-xl font-semibold text-white">PowerGuard.Daemon.exe</h3>
-          <p class="mt-2 text-sm leading-relaxed text-zinc-400">
-            Pure Win32/C# headless service living silently in your tray. Driven by kernel <code class="font-mono text-xs text-zinc-200">WM_POWERBROADCAST</code> events — zero tight polling loops, authenticated loopback JSON API, and native DWM glass tray menu.
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- CHAPTER 5: TWO-PROCESS NATIVE SPLIT -->
+  <section class="border-t border-white/[0.06] py-28 sm:py-36">
+    <div class="mx-auto max-w-5xl px-6 sm:px-8">
+      <div class="grid items-center gap-14 lg:grid-cols-2">
+        <div>
+          <p class="font-mono text-[11px] font-medium tracking-[0.14em] text-emerald-400 uppercase">
+            Two-Process Native
           </p>
-          <ul class="mt-5 grid grid-cols-2 gap-2 text-xs text-zinc-300">
-            <li class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">PowerCreateRequest</li>
-            <li class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">IOCTL_BATTERY_QUERY</li>
-            <li class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">HID LampArray (0x59)</li>
-            <li class="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">WmiMonitorBrightness</li>
-          </ul>
+          <h2 class="text-chrome mt-3 text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
+            Zero Electron.<br />Zero background UI.
+          </h2>
+          <p class="mt-4 text-base leading-relaxed text-zinc-400">
+            Closing the window exits WebView2 completely. Only a 138 KB event-driven Win32 daemon stays silently in your tray.
+          </p>
         </div>
 
-        <div class="glass-panel rounded-3xl p-6 sm:p-7">
-          <div class="flex items-center justify-between">
-            <span class="font-mono text-xs font-semibold text-sky-300">PROCESS 02 · ON DEMAND</span>
-            <span class="rounded-full border border-sky-400/25 bg-sky-400/10 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">
-              0 MB RAM When Closed
-            </span>
-          </div>
-          <h3 class="mt-3 text-xl font-semibold text-white">PowerGuard.exe</h3>
-          <p class="mt-2 text-sm leading-relaxed text-zinc-400">
-            Frameless Windows 11 DWM Acrylic / Mica / Solid window powered by the built-in Edge WebView2 runtime and a React 19 + Tailwind v4 + Motion UI. Exits completely when you close it.
-          </p>
-          <div class="mt-5 space-y-3 rounded-2xl border border-white/[0.07] bg-black/30 p-4">
+        <div class="glass-surface rounded-[26px] p-7 sm:p-9">
+          <div class="space-y-6">
             <div>
-              <div class="flex justify-between text-xs">
-                <span class="font-medium text-white">PowerGuard Setup Installer</span>
+              <div class="flex items-baseline justify-between text-xs">
+                <span class="font-medium text-zinc-100">KiloWake Setup</span>
                 <span class="tabular font-mono text-emerald-300">0.61 MB</span>
               </div>
-              <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <div class="h-full w-[2%] min-w-[8px] rounded-full bg-emerald-400"></div>
+              <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                <div class="h-full w-[2%] min-w-[10px] rounded-full bg-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.7)]"></div>
               </div>
             </div>
+
             <div>
-              <div class="flex justify-between text-xs">
-                <span class="text-zinc-400">Typical Electron Utility App</span>
-                <span class="tabular font-mono text-zinc-500">~180–220 MB</span>
+              <div class="flex items-baseline justify-between text-xs">
+                <span class="text-zinc-500">Typical Electron Utility</span>
+                <span class="tabular font-mono text-zinc-500">~200 MB</span>
               </div>
-              <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <div class="h-full w-full rounded-full bg-zinc-700/80"></div>
+              <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                <div class="h-full w-full rounded-full bg-zinc-700/60"></div>
               </div>
+            </div>
+          </div>
+
+          <div class="mt-8 divide-y divide-white/[0.06] border-t border-white/[0.06] text-xs">
+            <div class="flex items-center justify-between py-3.5">
+              <span class="font-mono text-zinc-200">KiloWake.Daemon.exe</span>
+              <span class="text-zinc-500">~5 MB · Always on</span>
+            </div>
+            <div class="flex items-center justify-between py-3.5">
+              <span class="font-mono text-zinc-200">KiloWake.exe</span>
+              <span class="text-zinc-500">0 MB when closed</span>
             </div>
           </div>
         </div>
@@ -391,43 +350,40 @@ const accentRing: Record<string, string> = {
     </div>
   </section>
 
-  <!-- INSTALL CTA -->
-  <section class="border-t border-white/[0.06] py-20 sm:py-24">
-    <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-      <div class="glass-window-frame relative overflow-hidden rounded-3xl p-8 text-center sm:p-12">
-        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_50%_0%,rgba(52,211,153,0.12),transparent_70%)]"></div>
-        <div class="relative">
-          <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
-            No Admin Required · Preserves Settings Across Updates
-          </span>
-          <h2 class="text-chrome mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-            Install PowerGuard in 5 seconds.
-          </h2>
-          <p class="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-zinc-400 sm:text-base">
-            Download the native dark Windows Setup installer or standalone Portable ZIP directly from GitHub Releases — complete with SHA-256 checksums and silent CLI flags.
-          </p>
+  <!-- CHAPTER 6: SERENE FINAL CTA -->
+  <section class="border-t border-white/[0.06] py-28 sm:py-40">
+    <div class="mx-auto max-w-2xl px-6 text-center sm:px-8">
+      <div class="mx-auto mb-7 inline-flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] shadow-[0_0_60px_-10px_rgba(52,211,153,0.28)]">
+        <BrandLogo size={34} idPrefix="cta" />
+      </div>
 
-          <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <a
-              href={SITE.latestReleaseUrl}
-              target="_blank"
-              rel="noreferrer"
-              class="inline-flex items-center gap-2 rounded-2xl bg-white px-6 py-3 text-sm font-semibold text-zinc-950 shadow-[0_14px_36px_-10px_rgba(255,255,255,0.48)] transition hover:-translate-y-0.5 hover:bg-zinc-100"
-            >
-              Download v{latestVersion} for Windows
-            </a>
-            <a
-              href="/docs/getting-started"
-              class="glass-pill inline-flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-medium text-zinc-100 transition hover:border-white/25 hover:bg-white/[0.08]"
-            >
-              Installation &amp; CLI Guide
-            </a>
-          </div>
+      <h2 class="text-chrome text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
+        Ready in five seconds.
+      </h2>
+      <p class="mt-4 text-base text-zinc-400">
+        Per-user installer. No admin required. Preserves settings across updates.
+      </p>
 
-          <div class="mx-auto mt-7 max-w-lg rounded-2xl border border-white/[0.08] bg-black/45 px-4 py-3 text-left font-mono text-xs text-zinc-300">
-            <span class="text-zinc-500">PS&gt;</span> .\PowerGuard-Setup-v{latestVersion}.exe --silent
-          </div>
-        </div>
+      <div class="mt-9 flex flex-wrap items-center justify-center gap-4">
+        <a
+          href={SITE.latestReleaseUrl}
+          target="_blank"
+          rel="noreferrer"
+          class="inline-flex items-center rounded-full bg-zinc-100 px-7 py-3 text-sm font-semibold text-zinc-950 shadow-[0_18px_48px_-14px_rgba(255,255,255,0.45)] transition hover:-translate-y-0.5 hover:bg-white"
+        >
+          Download KiloWake v{latestVersion}
+        </a>
+        <a
+          href="/docs/getting-started"
+          class="inline-flex items-center rounded-full px-5 py-3 text-sm font-medium text-zinc-400 transition hover:text-white"
+        >
+          Silent CLI &amp; Portable →
+        </a>
+      </div>
+
+      <div class="mx-auto mt-10 inline-flex items-center rounded-full border border-white/[0.08] bg-white/[0.025] px-5 py-2.5 font-mono text-xs text-zinc-400">
+        <span class="mr-2 text-zinc-600">$</span>
+        .\KiloWake-Setup-v{latestVersion}.exe --silent
       </div>
     </div>
   </section>

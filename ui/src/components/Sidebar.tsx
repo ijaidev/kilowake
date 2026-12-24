@@ -58,7 +58,7 @@ export function Sidebar({
           }}
         >
           <BrandLogo size={30} />
-          <span className="text-[15.5px] font-semibold tracking-tight text-white">PowerGuard</span>
+          <span className="text-[15.5px] font-semibold tracking-tight text-white">KiloWake</span>
         </div>
 
         {/* Navigation Rail */}

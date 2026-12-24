@@ -161,7 +161,7 @@ export default function SearchModal({ fallbackItems }: { fallbackItems: SearchFa
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-4 pt-[12vh] backdrop-blur-md"
       role="dialog"
       aria-modal="true"
-      aria-label="Search PowerGuard documentation"
+      aria-label="Search KiloWake documentation"
       onClick={() => setOpen(false)}
     >
       <div
@@ -186,7 +186,7 @@ export default function SearchModal({ fallbackItems }: { fallbackItems: SearchFa
                 window.location.href = results[selected].url;
               }
             }}
-            placeholder="Search PowerGuard docs, features, CLI flags..."
+            placeholder="Search KiloWake docs, features, CLI flags..."
             className="w-full bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
           />
           {query && (

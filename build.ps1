@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Builds PowerGuard:
+    Builds KiloWake:
       1) Auto-fetches Microsoft.Web.WebView2 DLLs if missing (CI-friendly)
-      2) Generates multi-resolution brand icon (assets\PowerGuard.ico)
+      2) Generates multi-resolution brand icon (assets\KiloWake.ico)
       3) Builds React 19 + Tailwind CSS v4 + Motion UI -> web/
-      4) Compiles version-stamped PowerGuard.Daemon.exe, PowerGuard.exe, and Uninstall.exe
-      5) Packages single-file installer (dist\PowerGuard-Setup-v<ver>.exe), portable ZIP, and SHA256SUMS.txt
+      4) Compiles version-stamped KiloWake.Daemon.exe, KiloWake.exe, and Uninstall.exe
+      5) Packages single-file installer (dist\KiloWake-Setup-v<ver>.exe), portable ZIP, and SHA256SUMS.txt
 #>
 
 [CmdletBinding()]
@@ -22,10 +22,10 @@ $RootDir      = Split-Path -Parent $MyInvocation.MyCommand.Path
 $UiDir        = Join-Path $RootDir 'ui'
 $LibDir       = Join-Path $RootDir 'lib\webview2'
 $DistDir      = Join-Path $RootDir 'dist'
-$IconPath     = Join-Path $RootDir 'assets\PowerGuard.ico'
+$IconPath     = Join-Path $RootDir 'assets\KiloWake.ico'
 $Manifest     = Join-Path $RootDir 'daemon\app.manifest'
-$DaemonExe    = Join-Path $RootDir 'PowerGuard.Daemon.exe'
-$HostExe      = Join-Path $RootDir 'PowerGuard.exe'
+$DaemonExe    = Join-Path $RootDir 'KiloWake.Daemon.exe'
+$HostExe      = Join-Path $RootDir 'KiloWake.exe'
 $UninstallExe = Join-Path $RootDir 'Uninstall.exe'
 $FwDir        = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
 $CscExe       = Join-Path $FwDir 'csc.exe'
@@ -47,7 +47,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') {
     throw "Invalid SemVer version '$Version'. Expected MAJOR.MINOR.PATCH (e.g. 4.2.0)."
 }
 
-Write-Host "Building PowerGuard v$Version..." -ForegroundColor White
+Write-Host "Building KiloWake v$Version..." -ForegroundColor White
 
 # 0a. Auto-fetch WebView2 assemblies from NuGet when absent (e.g. clean clone / GitHub Actions)
 $coreDll = Join-Path $LibDir 'Microsoft.Web.WebView2.Core.dll'
@@ -77,7 +77,7 @@ if (-not ((Test-Path -LiteralPath $coreDll) -and (Test-Path -LiteralPath $wfDll)
 & (Join-Path $RootDir 'scripts\generate-icon.ps1') -OutputPath $IconPath
 
 # Stop running processes before replacing binaries in the local working folder
-Get-Process -Name 'PowerGuard','PowerGuard.Daemon' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name 'KiloWake','KiloWake.Daemon' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 350
 
 # Temporary AssemblyInfo generator for clean Windows file properties + version metadata
@@ -88,7 +88,7 @@ using System.Reflection;
 [assembly: AssemblyTitle("$Title")]
 [assembly: AssemblyDescription("$Description")]
 [assembly: AssemblyCompany("ijaidev")]
-[assembly: AssemblyProduct("PowerGuard")]
+[assembly: AssemblyProduct("KiloWake")]
 [assembly: AssemblyVersion("$Version.0")]
 [assembly: AssemblyFileVersion("$Version.0")]
 [assembly: AssemblyInformationalVersion("$Version")]
@@ -118,14 +118,14 @@ try {
         }
     }
 
-    # Copy WebView2 assemblies alongside PowerGuard.exe
+    # Copy WebView2 assemblies alongside KiloWake.exe
     foreach ($dll in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll')) {
         Copy-Item (Join-Path $LibDir $dll) (Join-Path $RootDir $dll) -Force
     }
 
-    # 2. Compile headless PowerGuard.Daemon.exe
-    Write-Host '2/5 Compiling headless PowerGuard.Daemon.exe...' -ForegroundColor Cyan
-    $asmDaemon = New-AssemblyInfoCs 'PowerGuard Daemon' 'Headless Windows Modern Standby & Battery Automation Daemon'
+    # 2. Compile headless KiloWake.Daemon.exe
+    Write-Host '2/5 Compiling headless KiloWake.Daemon.exe...' -ForegroundColor Cyan
+    $asmDaemon = New-AssemblyInfoCs 'KiloWake Daemon' 'Headless Windows Modern Standby & Battery Automation Daemon'
     $tempFiles += $asmDaemon
     $daemonRefs = @(
         (Join-Path $FwDir 'Microsoft.CSharp.dll'),
@@ -152,9 +152,9 @@ try {
     & $CscExe @dArgs
     if ($LASTEXITCODE -ne 0) { throw "Daemon compilation failed ($LASTEXITCODE)" }
 
-    # 3. Compile native WebView2 UI host PowerGuard.exe
-    Write-Host '3/5 Compiling WebView2 Liquid Glass host PowerGuard.exe...' -ForegroundColor Cyan
-    $asmHost = New-AssemblyInfoCs 'PowerGuard' 'Intelligent Windows Power & Battery Automation'
+    # 3. Compile native WebView2 UI host KiloWake.exe
+    Write-Host '3/5 Compiling WebView2 Liquid Glass host KiloWake.exe...' -ForegroundColor Cyan
+    $asmHost = New-AssemblyInfoCs 'KiloWake' 'Intelligent Windows Power & Battery Automation'
     $tempFiles += $asmHost
     $hostRefs = @(
         (Join-Path $FwDir 'System.Windows.Forms.dll'),
@@ -176,7 +176,7 @@ try {
     if (-not $SkipInstaller) {
         # 4. Compile standalone Uninstall.exe
         Write-Host '4/5 Compiling native Uninstall.exe...' -ForegroundColor Cyan
-        $asmUninst = New-AssemblyInfoCs 'PowerGuard Uninstaller' 'PowerGuard Windows Uninstaller'
+        $asmUninst = New-AssemblyInfoCs 'KiloWake Uninstaller' 'KiloWake Windows Uninstaller'
         $tempFiles += $asmUninst
         $setupRefs = @(
             (Join-Path $FwDir 'Microsoft.CSharp.dll'),
@@ -192,8 +192,8 @@ try {
         & $CscExe @uArgs
         if ($LASTEXITCODE -ne 0) { throw "Uninstaller compilation failed ($LASTEXITCODE)" }
 
-        # 5. Stage payload & compile single-file PowerGuard-Setup-v<ver>.exe + portable ZIP
-        Write-Host "5/5 Packaging PowerGuard-Setup-v$Version.exe & portable bundle..." -ForegroundColor Cyan
+        # 5. Stage payload & compile single-file KiloWake-Setup-v<ver>.exe + portable ZIP
+        Write-Host "5/5 Packaging KiloWake-Setup-v$Version.exe & portable bundle..." -ForegroundColor Cyan
         New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
 
         $stageDir   = Join-Path $env:TEMP ("pg_stage_" + [Guid]::NewGuid().ToString('N'))
@@ -201,7 +201,7 @@ try {
         $tempFiles += $payloadZip
         try {
             New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
-            foreach ($f in @('PowerGuard.exe', 'PowerGuard.Daemon.exe', 'Uninstall.exe', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')) {
+            foreach ($f in @('KiloWake.exe', 'KiloWake.Daemon.exe', 'Uninstall.exe', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')) {
                 Copy-Item (Join-Path $RootDir $f) (Join-Path $stageDir $f) -Force
             }
             Copy-Item (Join-Path $RootDir 'web') (Join-Path $stageDir 'web') -Recurse -Force
@@ -209,14 +209,14 @@ try {
             [System.IO.Compression.ZipFile]::CreateFromDirectory($stageDir, $payloadZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
             # Compile single-file self-extracting installer with embedded payload
-            $asmSetup = New-AssemblyInfoCs "PowerGuard v$Version Setup" 'PowerGuard Windows Installer'
+            $asmSetup = New-AssemblyInfoCs "KiloWake v$Version Setup" 'KiloWake Windows Installer'
             $tempFiles += $asmSetup
-            $setupOut = Join-Path $DistDir "PowerGuard-Setup-v$Version.exe"
+            $setupOut = Join-Path $DistDir "KiloWake-Setup-v$Version.exe"
             $sArgs = @(
                 '/nologo', '/target:winexe', '/optimize+',
                 "/win32manifest:$Manifest",
                 "/win32icon:$IconPath",
-                "/resource:$payloadZip,PowerGuard.Payload.zip",
+                "/resource:$payloadZip,KiloWake.Payload.zip",
                 "/out:$setupOut"
             )
             foreach ($r in $setupRefs) { $sArgs += "/reference:$r" }
@@ -226,7 +226,7 @@ try {
 
             # Create portable ZIP (with portable.flag so config/logs stay alongside the EXE)
             $portableDir = Join-Path $env:TEMP ("pg_portable_" + [Guid]::NewGuid().ToString('N'))
-            $portableZip = Join-Path $DistDir "PowerGuard-Portable-v$Version.zip"
+            $portableZip = Join-Path $DistDir "KiloWake-Portable-v$Version.zip"
             if (Test-Path -LiteralPath $portableZip) { Remove-Item -LiteralPath $portableZip -Force }
             try {
                 Copy-Item $stageDir $portableDir -Recurse -Force

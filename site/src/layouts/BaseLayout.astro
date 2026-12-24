@@ -38,7 +38,7 @@ const searchItems: SearchFallbackItem[] = [
   },
 ];
 
-const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://powerguard.workers.dev');
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://kilowake.workers.dev');
 ---
 
 <!doctype html>
@@ -68,7 +68,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://powergua
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#06070a] text-zinc-100 selection:bg-emerald-400/25 selection:text-emerald-200">
+  <body class="bg-[#07080b] text-zinc-100 selection:bg-emerald-400/25 selection:text-emerald-200">
     <Navbar latestVersion={latestVersion} currentPath={Astro.url.pathname} />
 
     <div data-pagefind-body={indexable ? '' : undefined}>

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Generates a crisp multi-resolution Windows icon (assets\PowerGuard.ico) matching the exact
+    Generates a crisp multi-resolution Windows icon (assets\KiloWake.ico) matching the exact
     curved shield + lightning bolt geometry of ui/src/components/BrandLogo.tsx.
     Includes 20x20 and 24x24 sizes for razor-sharp 125%/150% DPI Windows 11 system tray rendering.
 #>
@@ -15,7 +15,7 @@ Add-Type -AssemblyName System.Drawing
 
 if (-not $OutputPath) {
     $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-    $OutputPath = Join-Path $root 'assets\PowerGuard.ico'
+    $OutputPath = Join-Path $root 'assets\KiloWake.ico'
 }
 
 $outDir = Split-Path -Parent $OutputPath

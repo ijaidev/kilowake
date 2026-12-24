@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-    PowerGuard local GitHub Release & Changelog promotion script.
+    KiloWake local GitHub Release & Changelog promotion script.
 
 .DESCRIPTION
     1) `-PromoteVersion X.Y.Z`: Moves items under `## [Unreleased]` in CHANGELOG.md into a new
@@ -130,8 +130,8 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw "build.ps1 failed ($LASTEXITCODE)" }
 }
 
-$setupExe    = Join-Path $DistDir "PowerGuard-Setup-v$version.exe"
-$portableZip = Join-Path $DistDir "PowerGuard-Portable-v$version.zip"
+$setupExe    = Join-Path $DistDir "KiloWake-Setup-v$version.exe"
+$portableZip = Join-Path $DistDir "KiloWake-Portable-v$version.zip"
 $shaSums     = Join-Path $DistDir 'SHA256SUMS.txt'
 
 foreach ($asset in @($setupExe, $portableZip, $shaSums)) {
@@ -151,7 +151,7 @@ $tmpNotes   = Join-Path $env:TEMP ("pg_notes_" + [Guid]::NewGuid().ToString('N')
 try {
     $tagPayload = @{
         tag     = $tag
-        message = "Release PowerGuard $tag"
+        message = "Release KiloWake $tag"
         object  = $headSha
         type    = 'commit'
     } | ConvertTo-Json -Compress
@@ -175,8 +175,8 @@ $notes
 ---
 
 ### Downloads
-- **`PowerGuard-Setup-v$version.exe`** — Recommended one-click Windows 11/10 installer (Start Menu, Installed Apps entry, uninstaller, preserves settings across updates).
-- **`PowerGuard-Portable-v$version.zip`** — Standalone portable build (`portable.flag` included).
+- **`KiloWake-Setup-v$version.exe`** — Recommended one-click Windows 11/10 installer (Start Menu, Installed Apps entry, uninstaller, preserves settings across updates).
+- **`KiloWake-Portable-v$version.zip`** — Standalone portable build (`portable.flag` included).
 
 ### SHA-256 Checksums
 ``````text
@@ -185,10 +185,10 @@ $checksumText
 "@
     [System.IO.File]::WriteAllText($tmpNotes, $releaseBody, [System.Text.UTF8Encoding]::new($false))
 
-    Write-Host "Publishing GitHub Release PowerGuard $tag and uploading assets..." -ForegroundColor Cyan
+    Write-Host "Publishing GitHub Release KiloWake $tag and uploading assets..." -ForegroundColor Cyan
     $relUrl = & $Gh release create $tag `
         -R $Repo `
-        --title "PowerGuard $tag" `
+        --title "KiloWake $tag" `
         --notes-file $tmpNotes `
         $setupExe `
         $portableZip `

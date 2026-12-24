@@ -11,11 +11,11 @@ import Callout from '../../components/mdx/Callout.astro';
 import DocShot from '../../components/mdx/DocShot.astro';
 import automationWakeShot from '../../assets/screenshots/automation-wake.png';
 
-Unlike editing your Windows Power Plan manually (which permanently alters your system timeouts until you remember to revert them), PowerGuard's **Keep Awake** holds a temporary kernel `PowerCreateRequest` handle that automatically adapts to power transitions and cleanly disappears the moment you toggle it off or close the daemon.
+Unlike editing your Windows Power Plan manually (which permanently alters your system timeouts until you remember to revert them), KiloWake's **Keep Awake** holds a temporary kernel `PowerCreateRequest` handle that automatically adapts to power transitions and cleanly disappears the moment you toggle it off or close the daemon.
 
 <DocShot
   src={automationWakeShot}
-  alt="PowerGuard Wake & Continuity card showing Keep Awake on AC, Also Keep Awake on Battery, Background vs Screen + CPU mode, and Auto-Off Keyboard Backlight"
+  alt="KiloWake Wake & Continuity card showing Keep Awake on AC, Also Keep Awake on Battery, Background vs Screen + CPU mode, and Auto-Off Keyboard Backlight"
   caption="Wake & Continuity — Keep Awake on AC, Battery sub-toggle with automatic 0% dim timeout preview, mode selector, and keyboard backlight sync."
 />
 
@@ -27,27 +27,27 @@ Holds `PowerRequestDisplayRequired` on AC (and on Battery when **Also Keep Awake
 ### 2. Background (`Execution`)
 Designed for running background tasks, downloads, local dev servers, or AI jobs with minimum power draw:
 
-| Power Source | What PowerGuard Does in Background Mode | Power Saved |
+| Power Source | What KiloWake Does in Background Mode | Power Saved |
 |---|---|---|
 | **Plugged In (AC)** | Holds `PowerRequestExecutionRequired`. Windows turns off the physical display panel after your **Plugged In → Display Off** timeout while all apps keep running at full speed. | Full panel off + keyboard backlight off |
 | **On Battery (DC)** | Holds `PowerRequestDisplayRequired` (**does not turn off the panel**) and automatically dims WMI screen brightness to **`0%`** + turns off keyboard backlight after your **On Battery → Display Off** timeout. | Minimum display draw without triggering Modern Standby sleep |
 
 <Callout type="warning" title="Why Battery Background Mode Dims to 0% Instead of Turning Off the Screen">
-  On modern Windows 11 laptops with <strong>Modern Standby (S0)</strong>, Windows ignores <code>PowerRequestExecutionRequired</code> on battery once the display powers off and forces the system into low-power standby (<code>Kernel-Power Event 506</code>). By holding <code>DisplayRequired</code> and dimming the panel backlight to <code>0%</code> via standard WMI (<code>WmiMonitorBrightnessMethods</code>), PowerGuard keeps your tasks alive reliably on battery while minimizing power consumption — and instantly restores your exact previous brightness the moment you touch the mouse or keyboard.
+  On modern Windows 11 laptops with <strong>Modern Standby (S0)</strong>, Windows ignores <code>PowerRequestExecutionRequired</code> on battery once the display powers off and forces the system into low-power standby (<code>Kernel-Power Event 506</code>). By holding <code>DisplayRequired</code> and dimming the panel backlight to <code>0%</code> via standard WMI (<code>WmiMonitorBrightnessMethods</code>), KiloWake keeps your tasks alive reliably on battery while minimizing power consumption — and instantly restores your exact previous brightness the moment you touch the mouse or keyboard.
 </Callout>
 
 ## Seamless AC ↔ DC Handoff
 
-PowerGuard's `PowerArbitrator` reacts immediately to kernel `GUID_ACDC_POWER_SOURCE` transitions so there are no jarring flashes or accidental sleeps:
+KiloWake's `PowerArbitrator` reacts immediately to kernel `GUID_ACDC_POWER_SOURCE` transitions so there are no jarring flashes or accidental sleeps:
 
-- **DC `0%` Dim → AC Reconnected (Zero-Flash Handoff):** If your laptop was dimmed at `0%` on battery in Background mode and wall power returns, PowerGuard transitions *directly* into AC hardware screen-off + `ExecutionRequired` without waking or flashing your screen. Your original brightness and keyboard backlight level stay preserved and restore cleanly whenever you return and wake the display.
-- **AC Screen-Off → Power Unplugged (Instant Takeover):** If your screen was already off on AC in Background mode and a power outage hits while **Also Keep Awake on Battery** is on, PowerGuard immediately takes over on DC by applying `0%` brightness + keyboard backlight off before Windows can drop into Disconnected Modern Standby — keeping your processes alive until the `≤ 30%` Auto-Sleep threshold.
-- **DC `0%` Dim → Threshold Reached (`≤ 30%`):** PowerGuard cleanly restores your saved brightness and keyboard level, releases the `PowerRequest`, and enters Modern Standby (`P2`), ready to auto-wake on AC.
+- **DC `0%` Dim → AC Reconnected (Zero-Flash Handoff):** If your laptop was dimmed at `0%` on battery in Background mode and wall power returns, KiloWake transitions *directly* into AC hardware screen-off + `ExecutionRequired` without waking or flashing your screen. Your original brightness and keyboard backlight level stay preserved and restore cleanly whenever you return and wake the display.
+- **AC Screen-Off → Power Unplugged (Instant Takeover):** If your screen was already off on AC in Background mode and a power outage hits while **Also Keep Awake on Battery** is on, KiloWake immediately takes over on DC by applying `0%` brightness + keyboard backlight off before Windows can drop into Disconnected Modern Standby — keeping your processes alive until the `≤ 30%` Auto-Sleep threshold.
+- **DC `0%` Dim → Threshold Reached (`≤ 30%`):** KiloWake cleanly restores your saved brightness and keyboard level, releases the `PowerRequest`, and enters Modern Standby (`P2`), ready to auto-wake on AC.
 
 ## Respecting Your Windows Display-Off Timeout
 
-You never have to configure a duplicate dim timer in PowerGuard:
+You never have to configure a duplicate dim timer in KiloWake:
 
-- In Battery Background mode, PowerGuard reads your actual Windows **On Battery → Display Off** (`VIDEOIDLE DC`) setting automatically and displays it live under the toggle (for example, `Dims to 0% after 2m · Sleeps ≤ 30%`).
-- If Windows **On Battery → Display Off** is set to **Never**, PowerGuard will not dim the display automatically.
+- In Battery Background mode, KiloWake reads your actual Windows **On Battery → Display Off** (`VIDEOIDLE DC`) setting automatically and displays it live under the toggle (for example, `Dims to 0% after 2m · Sleeps ≤ 30%`).
+- If Windows **On Battery → Display Off** is set to **Never**, KiloWake will not dim the display automatically.
 - Touching the mouse, touchpad, or keyboard while dimmed restores your exact pre-dim screen brightness and keyboard backlight within `250 ms`.

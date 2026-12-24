@@ -188,7 +188,7 @@ export function PowerControlsPage({
             tooltip={{
               title: 'Idle Sleep Timeout',
               content:
-                'Puts the entire laptop to sleep (pausing all apps) after inactivity. On AC power, PowerGuard\'s Keep Awake temporarily overrides this without changing your Windows setting.',
+                'Puts the entire laptop to sleep (pausing all apps) after inactivity. On AC power, KiloWake\'s Keep Awake temporarily overrides this without changing your Windows setting.',
             }}
             right={
               <SegmentedControl
@@ -316,7 +316,7 @@ export function PowerControlsPage({
             tooltip={{
               title: 'Launch Daemon at Login',
               content:
-                'Starts the lightweight headless PowerGuard tray daemon (~5 MB RAM, 0% idle CPU) automatically whenever you sign in to Windows.',
+                'Starts the lightweight headless KiloWake tray daemon (~5 MB RAM, 0% idle CPU) automatically whenever you sign in to Windows.',
             }}
             right={
               <Toggle

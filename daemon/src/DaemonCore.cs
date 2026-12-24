@@ -13,7 +13,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace PowerGuard.Daemon
+namespace KiloWake.Daemon
 {
     [DataContract]
     public class DaemonStateDto
@@ -88,7 +88,7 @@ namespace PowerGuard.Daemon
         public DaemonContext()
         {
             _daemonExePath = Process.GetCurrentProcess().MainModule.FileName;
-            _uiExePath = Path.Combine(AppConfig.BaseDir, "PowerGuard.exe");
+            _uiExePath = Path.Combine(AppConfig.BaseDir, "KiloWake.exe");
 
             AppConfig initialCfg = AppConfig.Load();
             _hwInfo = PowerEngine.GetBatteryHardwareInfo();
@@ -129,7 +129,7 @@ namespace PowerGuard.Daemon
             _arb.Evaluate(true);
             RefreshTrayTooltip();
 
-            AppLogger.Log("Daemon", string.Format("PowerGuard Daemon started (PID={0}, API={1}, ModernStandby={2}, KbdBacklight={3}).",
+            AppLogger.Log("Daemon", string.Format("KiloWake Daemon started (PID={0}, API={1}, ModernStandby={2}, KbdBacklight={3}).",
                 Process.GetCurrentProcess().Id, _apiUrl, PowerEngine.IsModernStandby(), HardwareControl.KeyboardBacklightProviderName),
                 initialCfg.EnableLogging);
 
@@ -193,7 +193,7 @@ namespace PowerGuard.Daemon
             if (_msgForm.InvokeRequired) { _msgForm.BeginInvoke(new Action(delegate { ShowPreSleepBalloon(pct, graceSec); })); return; }
             try
             {
-                _trayIcon.ShowBalloonTip(4000, "PowerGuard — Low Battery",
+                _trayIcon.ShowBalloonTip(4000, "KiloWake — Low Battery",
                     string.Format("Battery at {0}%. Sleeping in {1}s — click to cancel.", pct, graceSec),
                     ToolTipIcon.Warning);
             }
@@ -204,7 +204,7 @@ namespace PowerGuard.Daemon
 
         private void SetupTray()
         {
-            _trayIcon = new NotifyIcon { Text = "PowerGuard", Visible = true };
+            _trayIcon = new NotifyIcon { Text = "KiloWake", Visible = true };
             _trayIcon.Icon = BrandIconRenderer.CreateBrandTrayIcon();
             _trayIcon.MouseUp += delegate(object sender, MouseEventArgs e)
             {
@@ -224,7 +224,7 @@ namespace PowerGuard.Daemon
             _trayMenu = new GlassTrayMenu();
             _trayMenu.Opening += delegate { RefreshTrayMenuHeader(); };
 
-            _trayMenu.AddGlassItem("Open PowerGuard", "open", delegate { LaunchUiWindow(); }, true, false);
+            _trayMenu.AddGlassItem("Open KiloWake", "open", delegate { LaunchUiWindow(); }, true, false);
             _trayToggleAutoSleep = _trayMenu.AddGlassItem("Pause Auto-Sleep", "pause", delegate { _arb.ToggleAutoSleep(); RefreshTrayTooltip(); });
 
             ToolStripMenuItem snz = _trayMenu.AddGlassSubmenu("Snooze Auto-Sleep", "clock");
@@ -238,7 +238,7 @@ namespace PowerGuard.Daemon
             _trayMenu.AddGlassItem("Display Off", "screen", delegate { _arb.TurnDisplayOffManual(); });
 
             _trayMenu.AddGlassSeparator();
-            _trayMenu.AddGlassItem("Exit PowerGuard", "exit", delegate { ShutdownDaemon(); }, false, true);
+            _trayMenu.AddGlassItem("Exit KiloWake", "exit", delegate { ShutdownDaemon(); }, false, true);
 
             _trayIcon.ContextMenuStrip = _trayMenu;
         }
@@ -251,7 +251,7 @@ namespace PowerGuard.Daemon
             {
                 BatteryTelemetry snap = PowerEngine.GetBatteryTelemetry(_arb.Config.BatteryThresholdPercent);
                 int pct = snap.HasBattery ? snap.Percent : 100;
-                string tip = string.Format("PowerGuard: {0}% ({1})", pct, snap.StatusLabel);
+                string tip = string.Format("KiloWake: {0}% ({1})", pct, snap.StatusLabel);
                 _trayIcon.Text = (tip.Length > 63) ? tip.Substring(0, 63) : tip;
             }
             catch { }
@@ -653,7 +653,7 @@ namespace PowerGuard.Daemon
             PowerEngine.DisposePowerRequest();
             if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; }
             if (_msgForm != null) { _msgForm.Dispose(); _msgForm = null; }
-            AppLogger.Log("Daemon", "PowerGuard Daemon stopped.", _arb.Config.EnableLogging);
+            AppLogger.Log("Daemon", "KiloWake Daemon stopped.", _arb.Config.EnableLogging);
             ExitThread();
         }
 

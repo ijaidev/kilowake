@@ -5,7 +5,7 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  site: process.env.SITE_URL || 'https://powerguard.workers.dev',
+  site: process.env.SITE_URL || 'https://kilowake.workers.dev',
   output: 'static',
   integrations: [mdx(), react(), sitemap()],
   markdown: {

@@ -7,12 +7,12 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace PowerGuard.Host
+namespace KiloWake.Host
 {
     public static class HostProgram
     {
-        private const string UiMutexName = "Local\\PowerGuardUI_V4_Mutex";
-        private const string ShowUiEventName = "Local\\PowerGuardUI_V4_ShowEvent";
+        private const string UiMutexName = "Local\\KiloWakeUI_V4_Mutex";
+        private const string ShowUiEventName = "Local\\KiloWakeUI_V4_ShowEvent";
 
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -22,7 +22,7 @@ namespace PowerGuard.Host
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string dataDir = ResolveDataDir(baseDir);
-            string daemonExe = Path.Combine(baseDir, "PowerGuard.Daemon.exe");
+            string daemonExe = Path.Combine(baseDir, "KiloWake.Daemon.exe");
 
             // Forward legacy --tray or --wake flags straight to the lightweight headless daemon!
             if (args != null)
@@ -58,14 +58,14 @@ namespace PowerGuard.Host
                 string url, token;
                 if (!EnsureDaemonRunning(dataDir, daemonExe, out url, out token))
                 {
-                    MessageBox.Show("Could not start PowerGuard.Daemon.exe.", "PowerGuard", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("Could not start KiloWake.Daemon.exe.", "KiloWake", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
 
                 string webDir = Path.Combine(baseDir, "web");
                 if (!Directory.Exists(webDir) || !File.Exists(Path.Combine(webDir, "index.html")))
                 {
-                    MessageBox.Show("Web UI assets not found in:\n" + webDir, "PowerGuard", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("Web UI assets not found in:\n" + webDir, "KiloWake", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
 
@@ -109,7 +109,7 @@ namespace PowerGuard.Host
             if (File.Exists(Path.Combine(baseDir, "portable.flag"))) return baseDir;
             string dir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PowerGuard");
+                "KiloWake");
             try { Directory.CreateDirectory(dir); } catch { }
             return dir;
         }

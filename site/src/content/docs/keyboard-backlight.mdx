@@ -9,20 +9,20 @@ badge: HID 0x59
 
 import Callout from '../../components/mdx/Callout.astro';
 
-When your display turns off or dims to `0%` in Battery Background mode, a glowing laptop keyboard wastes battery and lights up a dark room unnecessarily. PowerGuard's **Auto-Off Keyboard Backlight** keeps your keyboard illumination synchronized with your display state — with zero administrator privileges.
+When your display turns off or dims to `0%` in Battery Background mode, a glowing laptop keyboard wastes battery and lights up a dark room unnecessarily. KiloWake's **Auto-Off Keyboard Backlight** keeps your keyboard illumination synchronized with your display state — with zero administrator privileges.
 
 ## How It Works
 
 Whenever **Auto-Off Keyboard Backlight** is enabled under **Automation → Wake & Continuity**:
 
-1. **Display Off (AC or Battery):** When Windows emits `GUID_CONSOLE_DISPLAY_STATE = 0` (automatic screen-off or clicking **Display Off**), PowerGuard records your current keyboard backlight level and turns the backlight off.
+1. **Display Off (AC or Battery):** When Windows emits `GUID_CONSOLE_DISPLAY_STATE = 0` (automatic screen-off or clicking **Display Off**), KiloWake records your current keyboard backlight level and turns the backlight off.
 2. **Battery Background `0%` Dim:** When your screen dims to `0%` on battery, keyboard backlight turns off simultaneously.
-3. **Instant Restoration:** The moment you touch the keyboard/mouse, wake the screen, or reconnect AC in active mode, PowerGuard restores your **exact previous brightness level** (or hands autonomous control back to Windows Dynamic Lighting).
-4. **Graceful Degradation:** On desktop PCs or laptops without programmatic keyboard backlight control, PowerGuard automatically detects unsupported hardware and hides the toggle cleanly.
+3. **Instant Restoration:** The moment you touch the keyboard/mouse, wake the screen, or reconnect AC in active mode, KiloWake restores your **exact previous brightness level** (or hands autonomous control back to Windows Dynamic Lighting).
+4. **Graceful Degradation:** On desktop PCs or laptops without programmatic keyboard backlight control, KiloWake automatically detects unsupported hardware and hides the toggle cleanly.
 
 ## Standard Windows API First (Open-Source Architecture)
 
-PowerGuard is built to work across Windows 11 laptops without proprietary vendor lock-in. `KeyboardBacklightManager` (`daemon/src/KeyboardBacklight.cs`) probes providers in strict order:
+KiloWake is built to work across Windows 11 laptops without proprietary vendor lock-in. `KeyboardBacklightManager` (`daemon/src/KeyboardBacklight.cs`) probes providers in strict order:
 
 1. **`HidLampArrayBacklightProvider` (Standard Windows 11 API — First Choice):**
    - Uses standard Win32 `SetupAPI` + `hid.dll` to discover USB/I2C HID **Lighting and Illumination (`LampArray`)** devices (`Usage Page 0x59`, `Usage 0x01`) — the exact HID standard behind Windows 11 Dynamic Lighting.
@@ -32,7 +32,7 @@ PowerGuard is built to work across Windows 11 laptops without proprietary vendor
    - For laptops whose embedded controller does not yet expose HID `LampArray`, cleanly isolated OEM providers implement `IKeyboardBacklightProvider` as a secondary fallback (e.g., `\\.\ATKACPI` `DSTS`/`DEVS` on supported ASUS laptops).
 
 <Callout type="tip" title="Adding Support for Your Laptop OEM">
-  Want to add fallback support for Lenovo Vantage WMI, Dell SMBIOS, HP WMI, or Razer HID? Implement the tiny 4-member <code>IKeyboardBacklightProvider</code> interface in <code>daemon/src/KeyboardBacklight.cs</code> and register it in the candidate array — no other file in PowerGuard needs to change!
+  Want to add fallback support for Lenovo Vantage WMI, Dell SMBIOS, HP WMI, or Razer HID? Implement the tiny 4-member <code>IKeyboardBacklightProvider</code> interface in <code>daemon/src/KeyboardBacklight.cs</code> and register it in the candidate array — no other file in KiloWake needs to change!
 </Callout>
 
 ```csharp
@@ -45,4 +45,4 @@ public interface IKeyboardBacklightProvider
 }
 ```
 
-You can verify which provider PowerGuard detected on your machine in **History** (logged on daemon startup as `KbdBacklight=Windows HID LampArray` or the active OEM provider name).
+You can verify which provider KiloWake detected on your machine in **History** (logged on daemon startup as `KbdBacklight=Windows HID LampArray` or the active OEM provider name).

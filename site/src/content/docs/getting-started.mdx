@@ -1,7 +1,7 @@
 ---
 title: Getting Started & Installation
 sidebarTitle: Getting Started
-description: Install PowerGuard in seconds via the native ~610 KB Windows Setup wizard, Portable ZIP, or silent CLI automation.
+description: Install KiloWake in seconds via the native ~610 KB Windows Setup wizard, Portable ZIP, or silent CLI automation.
 section: Getting Started
 order: 1
 ---
@@ -10,12 +10,12 @@ import Callout from '../../components/mdx/Callout.astro';
 import DocShot from '../../components/mdx/DocShot.astro';
 import overviewShot from '../../assets/screenshots/overview.png';
 
-PowerGuard is a lightweight **2-process Windows 11 / 10 power & battery automation suite**. Its headless Win32 daemon runs silently in the system tray at **~5 MB RAM and 0% idle CPU**, while its native WebView2 Liquid Glass UI exits completely when closed (**0 MB background UI RAM**).
+KiloWake is a lightweight **2-process Windows 11 / 10 power & battery automation suite**. Its headless Win32 daemon runs silently in the system tray at **~5 MB RAM and 0% idle CPU**, while its native WebView2 Liquid Glass UI exits completely when closed (**0 MB background UI RAM**).
 
 <DocShot
   src={overviewShot}
-  alt="PowerGuard Overview screen showing live charging wattage, battery health, Windows Power Mode, quick automation toggles, and instant actions"
-  caption="PowerGuard Overview — live wattage telemetry, Windows Power Mode switcher, automation controls, and one-click actions."
+  alt="KiloWake Overview screen showing live charging wattage, battery health, Windows Power Mode, quick automation toggles, and instant actions"
+  caption="KiloWake Overview — live wattage telemetry, Windows Power Mode switcher, automation controls, and one-click actions."
 />
 
 ## Requirements
@@ -26,24 +26,24 @@ PowerGuard is a lightweight **2-process Windows 11 / 10 power & battery automati
 
 ## Option 1: Windows Installer (Recommended)
 
-1. Download **`PowerGuard-Setup-vX.Y.Z.exe`** from [GitHub Releases](https://github.com/ijaidev/powerguard/releases/latest).
+1. Download **`KiloWake-Setup-vX.Y.Z.exe`** from [GitHub Releases](https://github.com/ijaidev/powerguard/releases/latest).
 2. Double-click the installer — a dark native Windows 11 setup wizard handles everything automatically:
-   - Installs per-user to `%LocalAppData%\Programs\PowerGuard`
-   - Creates **Start Menu** and optional **Desktop** shortcuts with the unified PowerGuard shield icon
-   - Registers **PowerGuard** in **Windows Settings → Apps → Installed apps** with a clean one-click uninstaller (`Uninstall.exe`)
+   - Installs per-user to `%LocalAppData%\Programs\KiloWake`
+   - Creates **Start Menu** and optional **Desktop** shortcuts with the unified KiloWake shield icon
+   - Registers **KiloWake** in **Windows Settings → Apps → Installed apps** with a clean one-click uninstaller (`Uninstall.exe`)
    - Configures login startup (`BatteryAutoSleep_Monitor`) and arms AC Wake (`BatteryAutoSleep_WakeOnAC`)
    - Launches the background tray daemon immediately
 
 <Callout type="tip" title="Upgrade-Safe Settings">
-  Upgrading to a newer release never wipes your preferences. All user settings, outage history, and logs live separately in <code>%LocalAppData%\PowerGuard</code> and are preserved cleanly across installer updates.
+  Upgrading to a newer release never wipes your preferences. All user settings, outage history, and logs live separately in <code>%LocalAppData%\KiloWake</code> and are preserved cleanly across installer updates.
 </Callout>
 
 ## Option 2: Portable Edition
 
 Prefer zero registry entries or running from a USB drive?
 
-1. Download **`PowerGuard-Portable-vX.Y.Z.zip`** from GitHub Releases and extract it anywhere.
-2. Because the archive includes a `portable.flag` file beside `PowerGuard.exe`, all configuration (`config.json`), session history (`sessions.json`), and logs (`powerguard.log`) stay self-contained inside that folder.
+1. Download **`KiloWake-Portable-vX.Y.Z.zip`** from GitHub Releases and extract it anywhere.
+2. Because the archive includes a `portable.flag` file beside `KiloWake.exe`, all configuration (`config.json`), session history (`sessions.json`), and logs (`kilowake.log`) stay self-contained inside that folder.
 
 ## Silent CLI Flags (Winget / Scripts / Enterprise)
 
@@ -51,31 +51,31 @@ Both the Setup wizard and `Uninstall.exe` support headless unattended CLI flags:
 
 ```powershell
 # Silent per-user install (no UI prompts, skips desktop shortcut)
-.\PowerGuard-Setup-v0.1.0.exe --silent --no-desktop
+.\KiloWake-Setup-v0.1.0.exe --silent --no-desktop
 
 # Silent install without launching the tray daemon immediately
-.\PowerGuard-Setup-v0.1.0.exe --silent --no-launch
+.\KiloWake-Setup-v0.1.0.exe --silent --no-launch
 
-# Silent uninstall (keeps your settings in %LocalAppData%\PowerGuard)
-& "$env:LocalAppData\Programs\PowerGuard\Uninstall.exe" --silent
+# Silent uninstall (keeps your settings in %LocalAppData%\KiloWake)
+& "$env:LocalAppData\Programs\KiloWake\Uninstall.exe" --silent
 
 # Complete uninstall including all saved config, logs, and history
-& "$env:LocalAppData\Programs\PowerGuard\Uninstall.exe" --silent --purge-data
+& "$env:LocalAppData\Programs\KiloWake\Uninstall.exe" --silent --purge-data
 ```
 
 | Flag | Behavior |
 |---|---|
 | `--silent` / `/S` | Runs installation or uninstallation headlessly with exit code `0` on success |
 | `--no-desktop` | Skips creating a Desktop shortcut (Start Menu shortcut is still created) |
-| `--no-launch` | Installs binaries and tasks without starting `PowerGuard.Daemon.exe` |
+| `--no-launch` | Installs binaries and tasks without starting `KiloWake.Daemon.exe` |
 | `--uninstall` | Forces uninstall mode when invoked on the Setup binary |
-| `--purge-data` | Deletes `%LocalAppData%\PowerGuard` during uninstall |
+| `--purge-data` | Deletes `%LocalAppData%\KiloWake` during uninstall |
 
-## Where PowerGuard Stores Files
+## Where KiloWake Stores Files
 
 | Path | Contents |
 |---|---|
-| `%LocalAppData%\Programs\PowerGuard` | Installed binaries (`PowerGuard.exe`, `PowerGuard.Daemon.exe`, `Uninstall.exe`, `web/`) |
-| `%LocalAppData%\PowerGuard\config.json` | Saved thresholds, Keep Awake, backlight, and UI preferences |
-| `%LocalAppData%\PowerGuard\sessions.json` | Recorded auto-sleep outage durations and battery recovery deltas |
-| `%LocalAppData%\PowerGuard\powerguard.log` | Timestamped kernel power, AC↔DC handoff, and daemon activity log |
+| `%LocalAppData%\Programs\KiloWake` | Installed binaries (`KiloWake.exe`, `KiloWake.Daemon.exe`, `Uninstall.exe`, `web/`) |
+| `%LocalAppData%\KiloWake\config.json` | Saved thresholds, Keep Awake, backlight, and UI preferences |
+| `%LocalAppData%\KiloWake\sessions.json` | Recorded auto-sleep outage durations and battery recovery deltas |
+| `%LocalAppData%\KiloWake\kilowake.log` | Timestamped kernel power, AC↔DC handoff, and daemon activity log |

@@ -3,7 +3,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace PowerGuard.Daemon
+namespace KiloWake.Daemon
 {
     /// <summary>
     /// Standard Windows hardware control facade:

@@ -4,11 +4,11 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace PowerGuard.Daemon
+namespace KiloWake.Daemon
 {
     public static class DaemonProgram
     {
-        public const string DaemonMutexName = "Local\\PowerGuardDaemon_V4_Mutex";
+        public const string DaemonMutexName = "Local\\KiloWakeDaemon_V4_Mutex";
 
         [STAThread]
         public static void Main(string[] args)

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using WebView2Control = Microsoft.Web.WebView2.WinForms.WebView2;
 
-namespace PowerGuard.Host
+namespace KiloWake.Host
 {
     public sealed class WebViewHostForm : Form
     {
@@ -53,7 +53,7 @@ namespace PowerGuard.Host
             _webDir = webDir;
             _backdropStyle = string.IsNullOrEmpty(initialBackdrop) ? "Acrylic" : initialBackdrop;
 
-            Text = "PowerGuard";
+            Text = "KiloWake";
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
             float dpiScale = 1.0f;
@@ -125,7 +125,7 @@ namespace PowerGuard.Host
             {
                 string userDataDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "PowerGuard", "WebView2");
+                    "KiloWake", "WebView2");
                 Directory.CreateDirectory(userDataDir);
 
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
@@ -139,7 +139,7 @@ namespace PowerGuard.Host
 
                 // Map built Vite dist/ folder to clean HTTPS virtual host (zero CORS issues)
                 _webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                    "powerguard.app",
+                    "kilowake.app",
                     _webDir,
                     CoreWebView2HostResourceAccessKind.Allow);
 
@@ -156,11 +156,11 @@ namespace PowerGuard.Host
                     _webView.Focus();
                 };
 
-                _webView.CoreWebView2.Navigate("https://powerguard.app/index.html");
+                _webView.CoreWebView2.Navigate("https://kilowake.app/index.html");
             }
             catch (Exception ex)
             {
-                MessageBox.Show("PowerGuard UI failed to initialize WebView2:\n" + ex.Message, "PowerGuard", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("KiloWake UI failed to initialize WebView2:\n" + ex.Message, "KiloWake", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 Close();
             }
         }

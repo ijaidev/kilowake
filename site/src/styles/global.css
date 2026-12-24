@@ -12,8 +12,8 @@
 
 html {
   scroll-behavior: smooth;
-  background-color: #06070a;
-  color: #f4f4f8;
+  background-color: #07080b;
+  color: #edeef2;
   font-family: var(--font-sans);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
@@ -23,7 +23,9 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: #06070a;
+  background-color: #07080b;
+  color: #edeef2;
+  letter-spacing: 0.005em;
   overflow-x: hidden;
 }
 
@@ -31,101 +33,96 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Atmospheric obsidian lighting */
-.hero-ambient {
+/* Restraint-first zenith illumination (no noisy dot grids) */
+.hero-zenith {
   background:
-    radial-gradient(65% 48% at 50% -6%, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.015) 45%, transparent 72%),
-    radial-gradient(42% 38% at 78% 12%, rgba(52, 211, 153, 0.095) 0%, transparent 68%),
-    radial-gradient(38% 36% at 18% 22%, rgba(148, 163, 184, 0.065) 0%, transparent 70%);
+    radial-gradient(58% 42% at 50% -4%, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.015) 48%, transparent 74%),
+    radial-gradient(38% 34% at 50% 42%, rgba(52, 211, 153, 0.075) 0%, transparent 70%);
 }
 
-.bg-dot-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(75% 60% at 50% 25%, #000 10%, transparent 80%);
-  -webkit-mask-image: radial-gradient(75% 60% at 50% 25%, #000 10%, transparent 80%);
-}
-
-/* Liquid Glass surfaces matching the desktop app */
-.glass-panel {
-  position: relative;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.018) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.10),
-    0 24px 64px -24px rgba(0, 0, 0, 0.85);
-}
-
-.glass-panel-hover {
-  transition: border-color 240ms ease, transform 240ms ease, box-shadow 240ms ease;
-}
-
-.glass-panel-hover:hover {
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    0 28px 72px -20px rgba(0, 0, 0, 0.92);
-}
-
+/* Precision milled-glass surfaces */
 .glass-nav {
-  background: rgba(7, 8, 12, 0.72);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  background: rgba(7, 8, 11, 0.88);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+}
+
+.glass-surface {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.042) 0%, rgba(255, 255, 255, 0.014) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    0 24px 60px -28px rgba(0, 0, 0, 0.85);
 }
 
 .glass-pill {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.022) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.095);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.glass-stage {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.018) 100%);
   border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
-.glass-window-frame {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.025) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.13);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 40px 100px -25px rgba(0, 0, 0, 0.92),
-    0 0 90px -30px rgba(52, 211, 153, 0.16);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 50px 120px -30px rgba(0, 0, 0, 0.94),
+    0 0 120px -40px rgba(52, 211, 153, 0.15);
 }
 
-/* Specular text gradient */
+/* Specular display gradient (softened off-white, zero harsh halation) */
 .text-chrome {
-  background: linear-gradient(180deg, #ffffff 0%, #e4e4ec 58%, #9ca3af 100%);
+  background: linear-gradient(180deg, #f8f9fc 0%, #dcdde5 62%, #8e93a4 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* Shiki / Docs Prose polish */
+/* Breathable documentation typography */
 .docs-prose {
-  --tw-prose-body: #c8ccd6;
-  --tw-prose-headings: #f8fafc;
-  --tw-prose-lead: #9ca3af;
+  --tw-prose-body: #b8bdc9;
+  --tw-prose-headings: #f2f4f8;
+  --tw-prose-lead: #8e94a4;
   --tw-prose-links: #6ee7b7;
-  --tw-prose-bold: #f4f4f8;
-  --tw-prose-counters: #71717a;
-  --tw-prose-bullets: #52525b;
-  --tw-prose-hr: rgba(255, 255, 255, 0.08);
-  --tw-prose-quotes: #e4e4e7;
-  --tw-prose-quote-borders: rgba(52, 211, 153, 0.45);
-  --tw-prose-code: #e2e8f0;
-  --tw-prose-pre-bg: #0b0d12;
-  --tw-prose-th-borders: rgba(255, 255, 255, 0.12);
+  --tw-prose-bold: #eef0f5;
+  --tw-prose-counters: #6e7382;
+  --tw-prose-bullets: #4d5260;
+  --tw-prose-hr: rgba(255, 255, 255, 0.07);
+  --tw-prose-quotes: #d9dde8;
+  --tw-prose-quote-borders: rgba(52, 211, 153, 0.4);
+  --tw-prose-code: #e4e7ef;
+  --tw-prose-pre-bg: #0b0d13;
+  --tw-prose-th-borders: rgba(255, 255, 255, 0.1);
   --tw-prose-td-borders: rgba(255, 255, 255, 0.06);
+  line-height: 1.8;
 }
 
-.docs-prose :where(h2, h3, h4) {
-  scroll-margin-top: 5.5rem;
+.docs-prose :where(h2) {
+  margin-top: 2.75rem;
+  margin-bottom: 1rem;
+  scroll-margin-top: 6rem;
+  letter-spacing: -0.025em;
+}
+
+.docs-prose :where(h3, h4) {
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  scroll-margin-top: 6rem;
   letter-spacing: -0.02em;
 }
 
+.docs-prose :where(p, ul, ol) {
+  margin-top: 1.15rem;
+  margin-bottom: 1.15rem;
+}
+
 .docs-prose :where(code):not(:where(pre code)) {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 0.4rem;
-  padding: 0.14rem 0.42rem;
-  font-size: 0.85em;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-radius: 0.45rem;
+  padding: 0.16rem 0.45rem;
+  font-size: 0.84em;
   font-weight: 500;
 }
 
@@ -135,55 +132,59 @@ body {
 }
 
 .docs-prose pre.astro-code {
-  border-radius: 0.875rem;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  padding: 1rem 1.25rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 1.25rem 1.5rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
   font-size: 0.84rem;
-  line-height: 1.65;
+  line-height: 1.7;
   overflow-x: auto;
 }
 
 .docs-prose table {
+  margin-top: 1.75rem;
+  margin-bottom: 1.75rem;
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
-  border-radius: 0.875rem;
+  border-radius: 1rem;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.075);
   background: rgba(255, 255, 255, 0.015);
 }
 
 .docs-prose thead th {
-  background: rgba(255, 255, 255, 0.04);
-  padding: 0.7rem 0.95rem;
-  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.035);
+  padding: 0.85rem 1.15rem;
+  font-size: 0.74rem;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #a1a1aa;
+  letter-spacing: 0.07em;
+  color: #8f95a6;
 }
 
 .docs-prose tbody td {
-  padding: 0.7rem 0.95rem;
+  padding: 0.85rem 1.15rem;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   font-size: 0.9rem;
 }
 
-/* Custom ultra-thin scrollbar */
+/* Custom minimal scrollbar */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #06070a;
+  background: #07080b;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.13);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.24);
 }

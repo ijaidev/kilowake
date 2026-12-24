@@ -12,17 +12,17 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace PowerGuard.Setup
+namespace KiloWake.Setup
 {
     public static class SetupProgram
     {
-        public const string AppName = "PowerGuard";
+        public const string AppName = "KiloWake";
         public const string Publisher = "ijaidev";
         public const string RepoUrl = "https://github.com/ijaidev/powerguard";
-        public const string UninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\PowerGuard";
+        public const string UninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\KiloWake";
         public const string MonitorTaskName = "BatteryAutoSleep_Monitor";
         public const string WakeTaskName = "BatteryAutoSleep_WakeOnAC";
-        public const string PayloadResourceName = "PowerGuard.Payload.zip";
+        public const string PayloadResourceName = "KiloWake.Payload.zip";
 
         public static string InstallDir
         {
@@ -129,7 +129,7 @@ namespace PowerGuard.Setup
                 }
                 catch (Exception ex)
                 {
-                    Console.Error.WriteLine("PowerGuard Setup error: " + ex.Message);
+                    Console.Error.WriteLine("KiloWake Setup error: " + ex.Message);
                     return 1;
                 }
             }
@@ -159,7 +159,7 @@ namespace PowerGuard.Setup
     {
         public static bool IsAlreadyInstalled()
         {
-            return File.Exists(Path.Combine(SetupProgram.InstallDir, "PowerGuard.exe"));
+            return File.Exists(Path.Combine(SetupProgram.InstallDir, "KiloWake.exe"));
         }
 
         public static string GetInstalledVersion()
@@ -188,7 +188,7 @@ namespace PowerGuard.Setup
             progress(8, "Checking existing installation...");
             string legacyExeDir = TryGetExistingTaskDir();
 
-            progress(18, "Stopping running PowerGuard processes...");
+            progress(18, "Stopping running KiloWake processes...");
             StopRunningProcesses();
 
             progress(30, "Preparing installation directory...");
@@ -208,21 +208,21 @@ namespace PowerGuard.Setup
                 try { Directory.Delete(webDir, true); } catch { }
             }
 
-            progress(48, "Extracting PowerGuard v" + version + "...");
+            progress(48, "Extracting KiloWake v" + version + "...");
             ExtractPayload(installDir);
 
             progress(66, "Creating shortcuts...");
-            string mainExe = Path.Combine(installDir, "PowerGuard.exe");
-            string daemonExe = Path.Combine(installDir, "PowerGuard.Daemon.exe");
+            string mainExe = Path.Combine(installDir, "KiloWake.exe");
+            string daemonExe = Path.Combine(installDir, "KiloWake.Daemon.exe");
             string uninstallExe = Path.Combine(installDir, "Uninstall.exe");
 
             if (opts.StartMenuShortcut)
             {
-                CreateShortcut(SetupProgram.StartMenuShortcutPath, mainExe, installDir, "PowerGuard — Intelligent Windows Power Manager");
+                CreateShortcut(SetupProgram.StartMenuShortcutPath, mainExe, installDir, "KiloWake — Intelligent Windows Power Manager");
             }
             if (opts.DesktopShortcut)
             {
-                CreateShortcut(SetupProgram.DesktopShortcutPath, mainExe, installDir, "PowerGuard — Intelligent Windows Power Manager");
+                CreateShortcut(SetupProgram.DesktopShortcutPath, mainExe, installDir, "KiloWake — Intelligent Windows Power Manager");
             }
 
             progress(78, "Registering in Windows Installed Apps...");
@@ -244,7 +244,7 @@ namespace PowerGuard.Setup
                 Process.Start(new ProcessStartInfo { FileName = mainExe, WorkingDirectory = installDir, UseShellExecute = true });
             }
 
-            progress(100, "PowerGuard v" + version + " installed successfully.");
+            progress(100, "KiloWake v" + version + " installed successfully.");
         }
 
         public static void PerformUninstall(bool purgeData, Action<int, string> progress)
@@ -252,7 +252,7 @@ namespace PowerGuard.Setup
             string installDir = SetupProgram.InstallDir;
             string dataDir = SetupProgram.DataDir;
 
-            progress(15, "Stopping PowerGuard processes...");
+            progress(15, "Stopping KiloWake processes...");
             StopRunningProcesses();
 
             progress(35, "Removing scheduled tasks...");
@@ -275,12 +275,12 @@ namespace PowerGuard.Setup
             progress(95, "Removing application files...");
             ScheduleSelfDirectoryDelete(installDir);
 
-            progress(100, "PowerGuard has been uninstalled.");
+            progress(100, "KiloWake has been uninstalled.");
         }
 
         private static void StopRunningProcesses()
         {
-            string[] names = new string[] { "PowerGuard", "PowerGuard.Daemon" };
+            string[] names = new string[] { "KiloWake", "KiloWake.Daemon" };
             for (int n = 0; n < names.Length; n++)
             {
                 try
@@ -346,7 +346,7 @@ namespace PowerGuard.Setup
             try
             {
                 if (string.Equals(srcDir.TrimEnd('\\'), dstDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
-                string[] files = new string[] { "config.json", "sessions.json", "powerguard.log" };
+                string[] files = new string[] { "config.json", "sessions.json", "kilowake.log" };
                 for (int i = 0; i < files.Length; i++)
                 {
                     string src = Path.Combine(srcDir, files[i]);
@@ -481,7 +481,7 @@ namespace PowerGuard.Setup
             string e = SecurityElement.Escape(daemonExe);
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
                 "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
-                "  <RegistrationInfo><Author>" + u + "</Author><Description>Starts headless PowerGuard Daemon in the system tray at login.</Description></RegistrationInfo>\r\n" +
+                "  <RegistrationInfo><Author>" + u + "</Author><Description>Starts headless KiloWake Daemon in the system tray at login.</Description></RegistrationInfo>\r\n" +
                 "  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + u + "</UserId></LogonTrigger></Triggers>\r\n" +
                 "  <Principals><Principal id=\"Author\"><UserId>" + u + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n" +
                 "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority><RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure></Settings>\r\n" +
@@ -590,7 +590,7 @@ namespace PowerGuard.Setup
                 _dpi = Math.Max(1.0f, dg.DpiX / 96.0f);
             }
 
-            Text = isUninstaller ? "Uninstall PowerGuard" : "PowerGuard Setup";
+            Text = isUninstaller ? "Uninstall KiloWake" : "KiloWake Setup";
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
             ClientSize = new Size(S(480), S(isUninstaller ? 310 : 440));
@@ -721,7 +721,7 @@ namespace PowerGuard.Setup
 
             Label title = new Label
             {
-                Text = _isUninstaller ? "Uninstall PowerGuard" : (_isUpdate ? "Update PowerGuard" : "Install PowerGuard"),
+                Text = _isUninstaller ? "Uninstall KiloWake" : (_isUpdate ? "Update KiloWake" : "Install KiloWake"),
                 Font = new Font("Segoe UI Semibold", 13.5f, FontStyle.Bold),
                 ForeColor = Color.White,
                 BackColor = Color.Transparent,
@@ -732,7 +732,7 @@ namespace PowerGuard.Setup
 
             string existingVer = SetupEngine.GetInstalledVersion();
             string subText = _isUninstaller
-                ? "Remove PowerGuard, shortcuts, and background tasks"
+                ? "Remove KiloWake, shortcuts, and background tasks"
                 : (_isUpdate && !string.IsNullOrEmpty(existingVer)
                     ? string.Format("v{0} → v{1} · Settings & history preserved", existingVer, _version)
                     : string.Format("v{0} · Lightweight Windows Power Automation", _version));
@@ -754,7 +754,7 @@ namespace PowerGuard.Setup
             {
                 Label desc = new Label
                 {
-                    Text = "PowerGuard will stop the background tray daemon, remove its scheduled tasks and shortcuts, and delete files from:\n" + SetupProgram.InstallDir,
+                    Text = "KiloWake will stop the background tray daemon, remove its scheduled tasks and shortcuts, and delete files from:\n" + SetupProgram.InstallDir,
                     ForeColor = Color.FromArgb(212, 212, 216),
                     BackColor = Color.Transparent,
                     Size = new Size(ClientSize.Width - S(52), S(62)),
@@ -781,11 +781,11 @@ namespace PowerGuard.Setup
                 Controls.Add(pathLabel);
                 y += S(30);
 
-                _chkStartMenu = MakeCheck("Add PowerGuard to Start Menu", true, S(26), y); Controls.Add(_chkStartMenu); y += S(32);
+                _chkStartMenu = MakeCheck("Add KiloWake to Start Menu", true, S(26), y); Controls.Add(_chkStartMenu); y += S(32);
                 _chkDesktop   = MakeCheck("Create Desktop shortcut", true, S(26), y); Controls.Add(_chkDesktop); y += S(32);
                 _chkLogin     = MakeCheck("Start headless tray daemon at Windows login (~5 MB RAM)", true, S(26), y); Controls.Add(_chkLogin); y += S(32);
                 _chkWake      = MakeCheck("Arm automatic Wake-on-AC (Modern Standby Event 105)", true, S(26), y); Controls.Add(_chkWake); y += S(32);
-                _chkLaunch    = MakeCheck("Launch PowerGuard after installation", true, S(26), y); Controls.Add(_chkLaunch); y += S(38);
+                _chkLaunch    = MakeCheck("Launch KiloWake after installation", true, S(26), y); Controls.Add(_chkLaunch); y += S(38);
             }
 
             _statusLabel = new Label

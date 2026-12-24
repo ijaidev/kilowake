@@ -15,24 +15,24 @@ When wall power cuts out, you want your laptop to keep running until a safe batt
 
 <DocShot
   src={automationShot}
-  alt="PowerGuard Automation page showing Low-Battery Auto-Sleep threshold slider, grace delay, cooldown, and Wake & Continuity settings"
+  alt="KiloWake Automation page showing Low-Battery Auto-Sleep threshold slider, grace delay, cooldown, and Wake & Continuity settings"
   caption="Automation — configure your low-battery sleep threshold, flicker grace delay, post-wake cooldown, and wake continuity."
 />
 
 ## How Low-Battery Auto-Sleep Works
 
 1. **Event-Driven Detection:** The daemon subscribes directly to Windows kernel power notifications (`GUID_ACDC_POWER_SOURCE` and `GUID_BATTERY_PERCENTAGE_REMAINING`). It never burns CPU polling battery percentage in a loop.
-2. **Threshold + Flicker Grace Delay:** When unplugged and battery reaches `≤ threshold` (default **30%**), PowerGuard starts a configurable grace countdown (default **10 seconds**) and optionally shows a pre-sleep toast notification. If AC returns during the grace window, sleep is automatically cancelled.
-3. **True Modern Standby (Not Slow Hibernate):** PowerGuard puts the system into low-power S0 Modern Standby (or S3 on legacy laptops) after cleanly restoring any dimmed screen/keyboard levels and releasing active `PowerRequest` holds — so your desktop resumes instantaneously instead of rebooting from disk.
+2. **Threshold + Flicker Grace Delay:** When unplugged and battery reaches `≤ threshold` (default **30%**), KiloWake starts a configurable grace countdown (default **10 seconds**) and optionally shows a pre-sleep toast notification. If AC returns during the grace window, sleep is automatically cancelled.
+3. **True Modern Standby (Not Slow Hibernate):** KiloWake puts the system into low-power S0 Modern Standby (or S3 on legacy laptops) after cleanly restoring any dimmed screen/keyboard levels and releasing active `PowerRequest` holds — so your desktop resumes instantaneously instead of rebooting from disk.
 4. **Post-Wake Cooldown:** After waking (whether manually or on AC), a configurable cooldown timer prevents rapid re-sleep loops if you briefly unplug your laptop.
 
 <Callout type="priority" title="Top Automation Priority (P2)">
-  Low-Battery Auto-Sleep always outranks <strong>Keep Awake on Battery</strong>. Even if you turned on Keep Awake on Battery for a long build or download, PowerGuard will automatically yield the hold and enter sleep once your battery reaches your configured threshold.
+  Low-Battery Auto-Sleep always outranks <strong>Keep Awake on Battery</strong>. Even if you turned on Keep Awake on Battery for a long build or download, KiloWake will automatically yield the hold and enter sleep once your battery reaches your configured threshold.
 </Callout>
 
 ## Seamless Auto-Wake on Charger Reconnect
 
-When wall power returns, Windows emits **Kernel-Power Event 105** (`Power Source Change`). PowerGuard registers a native Windows Scheduled Task (`BatteryAutoSleep_WakeOnAC`) configured with `WakeToRun = true`:
+When wall power returns, Windows emits **Kernel-Power Event 105** (`Power Source Change`). KiloWake registers a native Windows Scheduled Task (`BatteryAutoSleep_WakeOnAC`) configured with `WakeToRun = true`:
 
 - **Instant Resume:** Wakes the laptop directly from Modern Standby (S0) as soon as AC attaches.
 - **Non-Coalescing Display Wake:** Sends a real hardware input pulse (`SendInput`) so the display and foreground apps return to active state reliably.
@@ -43,10 +43,10 @@ When wall power returns, Windows emits **Kernel-Power Event 105** (`Power Source
 
 > *"If I put my laptop to sleep manually, plugging in the charger should just charge it — not wake it up."*
 
-PowerGuard enables **Only Wake After Auto-Sleep** by default:
+KiloWake enables **Only Wake After Auto-Sleep** by default:
 
-- **Auto-Sleep Path:** PowerGuard records a clean auto-sleep marker before entering Modern Standby. When AC returns, the wake task verifies that marker and wakes the laptop.
-- **Manual Sleep Path:** Sleeping via Start Menu, closing the lid, pressing the Power button, or clicking PowerGuard's **Sleep Now** clears the auto-sleep marker (including via kernel `PBT_APMSUSPEND`) and suppresses `KeepAwakeOnAC` — so plugging in your charger keeps the laptop safely asleep while charging.
+- **Auto-Sleep Path:** KiloWake records a clean auto-sleep marker before entering Modern Standby. When AC returns, the wake task verifies that marker and wakes the laptop.
+- **Manual Sleep Path:** Sleeping via Start Menu, closing the lid, pressing the Power button, or clicking KiloWake's **Sleep Now** clears the auto-sleep marker (including via kernel `PBT_APMSUSPEND`) and suppresses `KeepAwakeOnAC` — so plugging in your charger keeps the laptop safely asleep while charging.
 
 If you *want* AC power to wake your laptop even after manual sleep, simply toggle **Only Wake After Auto-Sleep** off under **Automation → Wake & Continuity**.
 

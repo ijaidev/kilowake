@@ -5,10 +5,10 @@ using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace PowerGuard.Daemon
+namespace KiloWake.Daemon
 {
     /// <summary>
-    /// Shared GDI+ brand icon helper matching ui/src/components/BrandLogo.tsx and assets/PowerGuard.ico
+    /// Shared GDI+ brand icon helper matching ui/src/components/BrandLogo.tsx and assets/KiloWake.ico
     /// so tray, menu header, taskbar, and app UI stay 100% visually consistent.
     /// </summary>
     public static class BrandIconRenderer
@@ -359,7 +359,7 @@ namespace PowerGuard.Daemon
                     g.DrawLine(div, 0, h - 1, w, h - 1);
                 }
 
-                // Crisp PowerGuard shield logo aligned directly above menu icons
+                // Crisp KiloWake shield logo aligned directly above menu icons
                 int logoSz = GlassTrayMenu.ScalePx(24);
                 int lx = _pad + GlassTrayMenu.ScalePx(9);
                 int ly = (h - 1 - logoSz) / 2;
@@ -395,7 +395,7 @@ namespace PowerGuard.Daemon
                 using (SolidBrush bWhite = new SolidBrush(Color.White))
                 using (SolidBrush bMuted = new SolidBrush(Color.FromArgb(164, 168, 180)))
                 {
-                    g.DrawString("PowerGuard", fTitle, bWhite, tx, GlassTrayMenu.ScalePx(11));
+                    g.DrawString("KiloWake", fTitle, bWhite, tx, GlassTrayMenu.ScalePx(11));
 
                     int dotSz = GlassTrayMenu.ScalePx(6);
                     int dotY = GlassTrayMenu.ScalePx(35);

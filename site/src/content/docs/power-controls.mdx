@@ -14,7 +14,7 @@ Windows scatters power settings across the modern Settings app, legacy Control P
 
 <DocShot
   src={powerShot}
-  alt="PowerGuard Power Controls screen showing On Battery / Plugged In profile toggle, Lid Close, Power Button, Display Off, Idle Sleep, Battery Hibernate, Critical Battery Safety, and Wake Lock"
+  alt="KiloWake Power Controls screen showing On Battery / Plugged In profile toggle, Lid Close, Power Button, Display Off, Idle Sleep, Battery Hibernate, Critical Battery Safety, and Wake Lock"
   caption="Power Controls — toggle cleanly between On Battery and Plugged In policies, configure timeouts, and sync Wake Password."
 />
 
@@ -39,7 +39,7 @@ Switch between **On Battery** and **Plugged In** at the top of **Power Controls*
 | **Display Off** | `VIDEOIDLE` (AC / DC) | Controls hardware screen-off on AC and also sets the automatic `0%` dim delay for **Keep Awake on Battery (Background mode)**. |
 | **Idle Sleep** | `STANDBYIDLE` (AC / DC) | Controls Windows' normal idle sleep timeout when Keep Awake is off. |
 | **Battery Hibernate** | `HIBERNATEIDLE` (DC) | Set to **`Never`** so Windows doesn't silently convert Modern Standby into slow disk hibernation during an outage (which would prevent instant AC auto-wake). |
-| **AC Unattended Sleep** | `UNATTENDSLEEP` (AC) | Set to **`Never`** so Windows doesn't put your laptop right back to sleep 2 minutes after PowerGuard wakes it automatically on AC! |
+| **AC Unattended Sleep** | `UNATTENDSLEEP` (AC) | Set to **`Never`** so Windows doesn't put your laptop right back to sleep 2 minutes after KiloWake wakes it automatically on AC! |
 
 <Callout type="tip" title="Not Turning Off After Your Display-Off Timeout?">
   If your screen stays on past your configured Display Off timeout while Keep Awake is off, another background app (such as PowerToys Awake, a browser video tab, or a media player) is likely holding a Windows display request. Run <code>powercfg /requests</code> in an elevated terminal to see which process is holding <code>DISPLAY</code>.
@@ -47,6 +47,6 @@ Switch between **On Battery** and **Plugged In** at the top of **Power Controls*
 
 ## Security & Startup
 
-- **Critical Battery Safety:** Sets Windows' hardware emergency hibernation floor (`BATLEVELCRIT` / `BATACTIONCRIT`) so your laptop safely writes RAM to disk if battery ever hits critical levels. PowerGuard's `P0` safety floor always respects this threshold (`critical + 3%`).
+- **Critical Battery Safety:** Sets Windows' hardware emergency hibernation floor (`BATLEVELCRIT` / `BATACTIONCRIT`) so your laptop safely writes RAM to disk if battery ever hits critical levels. KiloWake's `P0` safety floor always respects this threshold (`critical + 3%`).
 - **Require Password on Wakeup:** Synchronizes both `CONSOLELOCK` and Windows 11 Modern Standby `DelayLockInterval` cleanly (prompts UAC once if elevation is required).
 - **Start with Windows:** Toggles the `BatteryAutoSleep_Monitor` login scheduled task so the ~5 MB headless daemon starts automatically at login.

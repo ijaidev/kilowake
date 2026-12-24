@@ -15,7 +15,7 @@ export const TOOLTIPS = {
   onlyWakeAuto: {
     title: 'Ignore Manual Sleep on AC (Default ON)',
     content:
-      'When ON, plugging in AC only wakes the laptop if PowerGuard\'s low-battery Auto-Sleep put it to sleep. Manual sleep (Start Menu, lid close, power button, or Sleep Now) stays asleep while charging.',
+      'When ON, plugging in AC only wakes the laptop if KiloWake\'s low-battery Auto-Sleep put it to sleep. Manual sleep (Start Menu, lid close, power button, or Sleep Now) stays asleep while charging.',
   },
   keepAwakeAc: {
     title: 'Keep Awake on AC',

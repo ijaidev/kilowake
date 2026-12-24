@@ -10,7 +10,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace PowerGuard.Daemon
+namespace KiloWake.Daemon
 {
     [DataContract]
     public class BatteryTelemetry
@@ -519,10 +519,10 @@ namespace PowerGuard.Daemon
                     Version = 0,
                     Flags = 1,
                     SimpleReasonString = (desired == "Display (Dim)")
-                        ? "PowerGuard: Keeping battery system awake with minimum-power dimmed screen"
+                        ? "KiloWake: Keeping battery system awake with minimum-power dimmed screen"
                         : (needDisplay
-                            ? "PowerGuard: Keeping system and display awake"
-                            : "PowerGuard: Keeping background execution active")
+                            ? "KiloWake: Keeping system and display awake"
+                            : "KiloWake: Keeping background execution active")
                 };
 
                 _powerReqHandle = PowerCreateRequest(ref ctx);
@@ -819,7 +819,7 @@ namespace PowerGuard.Daemon
             string u = SecurityElement.Escape(user); string e = SecurityElement.Escape(exePath);
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
                 "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
-                "  <RegistrationInfo><Author>" + u + "</Author><Description>Starts headless PowerGuard Daemon in the system tray at login.</Description></RegistrationInfo>\r\n" +
+                "  <RegistrationInfo><Author>" + u + "</Author><Description>Starts headless KiloWake Daemon in the system tray at login.</Description></RegistrationInfo>\r\n" +
                 "  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + u + "</UserId></LogonTrigger></Triggers>\r\n" +
                 "  <Principals><Principal id=\"Author\"><UserId>" + u + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n" +
                 "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority></Settings>\r\n" +

@@ -92,7 +92,7 @@ export function HistoryPage({
             </span>
             <InfoTip
               title="Recorded Power Outages"
-              content="Total completed Auto-Sleep → AC-Wake cycles tracked by PowerGuard."
+              content="Total completed Auto-Sleep → AC-Wake cycles tracked by KiloWake."
               placement="bottom"
             />
           </div>

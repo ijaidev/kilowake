@@ -1,205 +1,172 @@
 import { useMemo, useState } from 'react';
-import {
-  BatteryCharging,
-  BatteryLow,
-  Keyboard,
-  Monitor,
-  MonitorOff,
-  Moon,
-  Plug,
-  ShieldAlert,
-  ShieldCheck,
-  SunDim,
-  Zap,
-} from 'lucide-react';
+import { BatteryLow, Moon, Plug, ShieldAlert, SunDim, Zap } from 'lucide-react';
 
-interface PriorityResult {
+interface EngineOutcome {
   tier: string;
-  tierLabel: string;
-  tone: 'rose' | 'amber' | 'emerald' | 'sky' | 'zinc';
-  powerRequest: string;
-  screenState: string;
-  keyboardState: string;
-  explanation: string;
+  headline: string;
+  summary: string;
+  tone: 'emerald' | 'amber' | 'rose' | 'sky';
+  request: string;
+  display: string;
+  keyboard: string;
 }
-
-const LADDER = [
-  { id: 'P0', name: 'Critical Floor', desc: 'Hardware safety floor overrides all holds' },
-  { id: 'P1', name: 'Manual Sleep', desc: 'Stays asleep on AC when manually put to sleep' },
-  { id: 'P2', name: 'Auto-Sleep ≤30%', desc: 'Modern Standby (S0) at ≤ 30% overrides Keep Awake' },
-  { id: 'P4', name: 'AC Power Rules', desc: 'Execution (screen-off) or Display hold on charger' },
-  { id: 'P5', name: 'Battery Awake', desc: 'Display (Dim 0%) respects DC Display Off timeout' },
-  { id: 'P6', name: 'Windows Policy', desc: 'All kernel PowerRequests cleanly released' },
-];
 
 export default function PrioritySimulator() {
   const [onAc, setOnAc] = useState(false);
   const [battery, setBattery] = useState(64);
+  const [mode, setMode] = useState<'Background' | 'Screen'>('Background');
   const [manualSleep, setManualSleep] = useState(false);
-  const [keepAwakeAc, setKeepAwakeAc] = useState(true);
-  const [keepAwakeBattery, setKeepAwakeBattery] = useState(true);
-  const [mode, setMode] = useState<'Execution' | 'Display'>('Execution');
-  const [idleReached, setIdleReached] = useState(true);
 
-  const result = useMemo<PriorityResult>(() => {
+  const state = useMemo<EngineOutcome>(() => {
     if (!onAc && battery <= 13) {
       return {
-        tier: 'P0',
-        tierLabel: 'Critical Battery Safety Floor',
+        tier: 'P0 · Safety Floor',
+        headline: 'Emergency Hibernate Ready',
+        summary: 'All holds released so Windows protects your unsaved work.',
         tone: 'rose',
-        powerRequest: 'Released (None)',
-        screenState: 'Restored → Windows Critical Action',
-        keyboardState: 'Restored before critical action',
-        explanation:
-          'At ≤ 13% on battery, PowerGuard yields every PowerRequest and lets Windows execute emergency hibernation so you never lose unsaved work.',
+        request: 'Released',
+        display: 'Restored',
+        keyboard: 'Restored',
       };
     }
 
     if (manualSleep) {
       return {
-        tier: 'P1',
-        tierLabel: 'Manual Sleep Protection',
+        tier: 'P1 · Manual Sleep',
+        headline: 'Stays Asleep on AC',
+        summary: onAc
+          ? 'Charger reconnected, but manual sleep stays untouched while charging.'
+          : 'Auto-sleep marker cleared until you manually wake the laptop.',
         tone: 'sky',
-        powerRequest: 'Suppressed (None)',
-        screenState: 'Asleep (Respects Manual Sleep)',
-        keyboardState: 'Off while asleep',
-        explanation: onAc
-          ? 'You put the laptop to sleep manually. Even though AC reconnected, Only Wake After Auto-Sleep keeps it asleep while charging.'
-          : 'Manual sleep clears the auto-sleep marker and releases Keep Awake so your laptop stays asleep until you wake it.',
+        request: 'Suppressed',
+        display: 'Off (Asleep)',
+        keyboard: 'Off',
       };
     }
 
     if (!onAc && battery <= 30) {
       return {
-        tier: 'P2',
-        tierLabel: 'Low-Battery Auto-Sleep',
+        tier: 'P2 · Auto-Sleep',
+        headline: 'Modern Standby · Wake Armed',
+        summary: 'Overrides Keep Awake, enters S0 sleep, and wakes instantly on AC.',
         tone: 'rose',
-        powerRequest: 'Released → Modern Standby (S0)',
-        screenState: 'Modern Standby · Wake Event 105 Armed',
-        keyboardState: 'Restored pre-sleep, off in S0',
-        explanation:
-          'Auto-Sleep at ≤ 30% outranks Keep Awake on Battery. PowerGuard restores brightness, releases PowerRequest, enters Modern Standby, and arms Kernel-Power Event 105 to auto-wake on AC.',
+        request: 'Released → S0',
+        display: 'Standby (Event 105)',
+        keyboard: 'Off in S0',
       };
     }
 
-    if (onAc && keepAwakeAc) {
-      const isBg = mode === 'Execution';
-      return {
-        tier: 'P4',
-        tierLabel: isBg ? 'AC Background Active' : 'AC Screen + CPU Active',
-        tone: 'emerald',
-        powerRequest: isBg ? 'PowerRequestExecutionRequired' : 'PowerRequestDisplayRequired',
-        screenState: isBg
-          ? idleReached
-            ? 'Hardware Screen Off (Apps Running)'
-            : 'Awake (Screen turns off after AC timeout)'
-          : 'Screen & CPU Kept Awake',
-        keyboardState: isBg && idleReached ? 'Auto-Off (HID LampArray / ACPI)' : 'Normal user level',
-        explanation: isBg
-          ? 'On AC in Background mode, Windows turns off the physical panel after your AC Display Off timeout while apps and servers keep running uninterrupted.'
-          : 'On AC in Screen + CPU mode, both the display and background processes remain awake continuously without touching your saved Windows power plan.',
-      };
+    if (onAc) {
+      return mode === 'Background'
+        ? {
+            tier: 'P4 · AC Background',
+            headline: 'Screen Off · Apps Running',
+            summary: 'Panel powers off after your AC timeout while tasks keep running.',
+            tone: 'emerald',
+            request: 'ExecutionRequired',
+            display: 'Hardware Off',
+            keyboard: 'Auto-Off (HID)',
+          }
+        : {
+            tier: 'P4 · AC Active',
+            headline: 'Screen & CPU Awake',
+            summary: 'Continuous awake session without editing your Windows power plan.',
+            tone: 'emerald',
+            request: 'DisplayRequired',
+            display: 'Awake',
+            keyboard: 'User Level',
+          };
     }
 
-    if (!onAc && keepAwakeAc && keepAwakeBattery) {
-      const isBg = mode === 'Execution';
-      return {
-        tier: 'P5',
-        tierLabel: isBg ? 'DC Background (0% Dim Safe)' : 'DC Screen + CPU Active',
-        tone: 'amber',
-        powerRequest: isBg ? 'PowerRequestDisplayRequired (Dim)' : 'PowerRequestDisplayRequired',
-        screenState: isBg
-          ? idleReached
-            ? 'Dimmed to 0% Backlight (Blocks S0 Sleep)'
-            : 'Awake (Dims to 0% after DC Display Off)'
-          : 'Screen & CPU Awake until ≤ 30%',
-        keyboardState: isBg && idleReached ? 'Auto-Off (Restores on input)' : 'Normal user level',
-        explanation: isBg
-          ? 'Windows 11 Modern Standby forces sleep if the screen turns off on battery. PowerGuard holds DisplayRequired and dims WMI brightness to 0% + turns off keyboard backlight until input or AC handoff.'
-          : 'Keeps both display and apps awake on battery while continuously watching the 30% Auto-Sleep floor.',
-      };
-    }
+    return mode === 'Background'
+      ? {
+          tier: 'P5 · Battery Dim',
+          headline: '0% Backlight Dim',
+          summary: 'Blocks Modern Standby forced-sleep on battery until ≤ 30% or AC.',
+          tone: 'amber',
+          request: 'DisplayRequired (Dim)',
+          display: '0% WMI Brightness',
+          keyboard: 'Auto-Off (HID)',
+        }
+      : {
+          tier: 'P5 · Battery Active',
+          headline: 'Awake Until ≤ 30%',
+          summary: 'Display and apps stay alive on battery while watching the 30% floor.',
+          tone: 'amber',
+          request: 'DisplayRequired',
+          display: 'Awake',
+          keyboard: 'User Level',
+        };
+  }, [onAc, battery, mode, manualSleep]);
 
-    return {
-      tier: 'P6',
-      tierLabel: 'Windows Default Policy',
-      tone: 'zinc',
-      powerRequest: 'None',
-      screenState: 'Controlled by Windows Power Plan',
-      keyboardState: 'Follows Windows display off',
-      explanation:
-        'No Keep Awake hold is active. PowerGuard passively listens for kernel WM_POWERBROADCAST events at 0% idle CPU.',
-    };
-  }, [onAc, battery, manualSleep, keepAwakeAc, keepAwakeBattery, mode, idleReached]);
-
-  const toneBadge = {
-    rose: 'border-rose-400/35 bg-rose-400/12 text-rose-300',
-    amber: 'border-amber-400/35 bg-amber-400/12 text-amber-300',
-    emerald: 'border-emerald-400/35 bg-emerald-400/12 text-emerald-300',
-    sky: 'border-sky-400/35 bg-sky-400/12 text-sky-300',
-    zinc: 'border-white/15 bg-white/[0.06] text-zinc-300',
-  }[result.tone];
+  const toneStyles = {
+    emerald: {
+      dot: 'bg-emerald-400',
+      text: 'text-emerald-300',
+      glow: 'from-emerald-400/[0.08] via-transparent to-transparent',
+    },
+    amber: {
+      dot: 'bg-amber-400',
+      text: 'text-amber-300',
+      glow: 'from-amber-400/[0.08] via-transparent to-transparent',
+    },
+    rose: {
+      dot: 'bg-rose-400',
+      text: 'text-rose-300',
+      glow: 'from-rose-400/[0.09] via-transparent to-transparent',
+    },
+    sky: {
+      dot: 'bg-sky-400',
+      text: 'text-sky-300',
+      glow: 'from-sky-400/[0.08] via-transparent to-transparent',
+    },
+  }[state.tone];
 
   return (
-    <div className="glass-panel overflow-hidden rounded-3xl p-5 sm:p-7">
-      <div className="grid gap-7 lg:grid-cols-[1.05fr_1fr]">
-        {/* Interactive Controls */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-mono text-[11px] font-medium tracking-wider text-emerald-300 uppercase">
-                Interactive Arbitrator Demo
-              </p>
-              <h3 className="mt-1 text-lg font-semibold tracking-tight text-white">
-                Test the P0–P6 Priority Engine
-              </h3>
+    <div className="glass-surface overflow-hidden rounded-[28px] p-6 sm:p-10">
+      <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
+        {/* Minimal Controls (Only 3 Focused Inputs) */}
+        <div className="space-y-7">
+          {/* 1. Power Source */}
+          <div>
+            <p className="mb-3 text-xs font-medium text-zinc-500">Power Source</p>
+            <div className="grid grid-cols-2 gap-1.5 rounded-full border border-white/[0.08] bg-black/35 p-1.5">
+              <button
+                type="button"
+                onClick={() => setOnAc(true)}
+                className={`inline-flex items-center justify-center gap-2 rounded-full py-2.5 text-xs font-medium transition ${
+                  onAc
+                    ? 'bg-white/[0.11] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                    : 'text-zinc-500 hover:text-zinc-200'
+                }`}
+              >
+                <Plug className="h-3.5 w-3.5" />
+                Plugged In
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnAc(false)}
+                className={`inline-flex items-center justify-center gap-2 rounded-full py-2.5 text-xs font-medium transition ${
+                  !onAc
+                    ? 'bg-white/[0.11] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                    : 'text-zinc-500 hover:text-zinc-200'
+                }`}
+              >
+                <BatteryLow className="h-3.5 w-3.5" />
+                On Battery
+              </button>
             </div>
-            <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${toneBadge}`}>
-              {result.tier} Wins
-            </span>
           </div>
 
-          {/* Power Source Switch */}
-          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/[0.07] bg-black/30 p-1.5">
-            <button
-              type="button"
-              onClick={() => setOnAc(true)}
-              className={`inline-flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium transition ${
-                onAc
-                  ? 'border border-emerald-400/30 bg-emerald-400/15 text-emerald-200'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Plug className="h-3.5 w-3.5" />
-              Plugged In (AC)
-            </button>
-            <button
-              type="button"
-              onClick={() => setOnAc(false)}
-              className={`inline-flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium transition ${
-                !onAc
-                  ? 'border border-amber-400/30 bg-amber-400/15 text-amber-200'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              <BatteryLow className="h-3.5 w-3.5" />
-              On Battery (DC)
-            </button>
-          </div>
-
-          {/* Battery Slider */}
-          <div className="rounded-2xl border border-white/[0.07] bg-black/25 p-3.5">
-            <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="text-zinc-300">Battery Charge</span>
-              <span className="tabular font-mono font-semibold text-white">
-                {battery}%{' '}
-                {battery <= 13 ? (
-                  <span className="text-rose-400">(Critical)</span>
-                ) : battery <= 30 ? (
-                  <span className="text-rose-300">(≤ 30% Sleep Threshold)</span>
-                ) : (
-                  <span className="text-zinc-500">(Threshold: 30%)</span>
-                )}
+          {/* 2. Battery Charge Slider */}
+          <div>
+            <div className="mb-3 flex items-baseline justify-between">
+              <span className="text-xs font-medium text-zinc-500">Battery Charge</span>
+              <span className="tabular font-mono text-sm font-medium text-zinc-100">
+                {battery}%
+                <span className="ml-2 text-xs font-normal text-zinc-500">
+                  {battery <= 30 ? '≤ 30% floor' : 'floor 30%'}
+                </span>
               </span>
             </div>
             <input
@@ -213,158 +180,80 @@ export default function PrioritySimulator() {
             />
           </div>
 
-          {/* Toggle Pills */}
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setKeepAwakeAc((v) => !v)}
-              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 transition ${
-                keepAwakeAc
-                  ? 'border-white/15 bg-white/[0.07] text-white'
-                  : 'border-white/[0.06] bg-black/20 text-zinc-400'
-              }`}
-            >
-              <span>Keep Awake AC</span>
-              <span className={`font-mono text-[10px] ${keepAwakeAc ? 'text-emerald-300' : 'text-zinc-500'}`}>
-                {keepAwakeAc ? 'ON' : 'OFF'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setKeepAwakeBattery((v) => !v)}
-              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 transition ${
-                keepAwakeBattery && keepAwakeAc
-                  ? 'border-white/15 bg-white/[0.07] text-white'
-                  : 'border-white/[0.06] bg-black/20 text-zinc-400'
-              }`}
-            >
-              <span>Keep Awake DC</span>
-              <span
-                className={`font-mono text-[10px] ${
-                  keepAwakeBattery && keepAwakeAc ? 'text-emerald-300' : 'text-zinc-500'
-                }`}
-              >
-                {keepAwakeBattery && keepAwakeAc ? 'ON' : 'OFF'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode((m) => (m === 'Execution' ? 'Display' : 'Execution'))}
-              className="flex items-center justify-between rounded-xl border border-white/15 bg-white/[0.07] px-3 py-2.5 text-white transition hover:border-white/25"
-            >
-              <span>Mode</span>
-              <span className="font-mono text-[10px] text-emerald-300">
-                {mode === 'Execution' ? 'Background' : 'Screen + CPU'}
-              </span>
-            </button>
+          {/* 3. Keep Awake Mode + Manual Sleep */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="inline-flex rounded-full border border-white/[0.08] bg-black/35 p-1">
+              {(['Background', 'Screen'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                    mode === m
+                      ? 'bg-white/[0.11] text-white'
+                      : 'text-zinc-500 hover:text-zinc-200'
+                  }`}
+                >
+                  {m === 'Background' ? 'Background' : 'Screen + CPU'}
+                </button>
+              ))}
+            </div>
 
             <button
               type="button"
               onClick={() => setManualSleep((v) => !v)}
-              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 transition ${
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition ${
                 manualSleep
                   ? 'border-sky-400/35 bg-sky-400/12 text-sky-200'
-                  : 'border-white/[0.06] bg-black/20 text-zinc-400 hover:text-zinc-200'
+                  : 'border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/15 hover:text-zinc-200'
               }`}
             >
-              <span>Manual Sleep</span>
-              <span className="font-mono text-[10px]">{manualSleep ? 'ACTIVE' : 'NO'}</span>
+              <Moon className="h-3.5 w-3.5" />
+              {manualSleep ? 'Manual Sleep On' : 'Simulate Manual Sleep'}
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setIdleReached((v) => !v)}
-            className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-black/25 px-3.5 py-2 text-xs text-zinc-300 transition hover:border-white/15"
-          >
-            <span>Windows Display-Off Idle Timeout Reached</span>
-            <span className={`font-mono text-[11px] ${idleReached ? 'text-emerald-300' : 'text-zinc-500'}`}>
-              {idleReached ? 'YES (Idle)' : 'NO (Active User)'}
-            </span>
-          </button>
         </div>
 
-        {/* Live Outcome + Ladder */}
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#080a0f]/90 p-4 sm:p-5">
-          <div>
-            <div className="flex items-center gap-2">
-              {result.tier === 'P0' || result.tier === 'P2' ? (
-                <ShieldAlert className="h-4 w-4 text-rose-400" />
-              ) : result.tier === 'P1' ? (
-                <Moon className="h-4 w-4 text-sky-300" />
-              ) : result.tier === 'P4' ? (
-                <BatteryCharging className="h-4 w-4 text-emerald-400" />
-              ) : result.tier === 'P5' ? (
-                <SunDim className="h-4 w-4 text-amber-300" />
-              ) : (
-                <ShieldCheck className="h-4 w-4 text-zinc-400" />
-              )}
-              <span className="text-sm font-semibold text-white">{result.tierLabel}</span>
-            </div>
-
-            <p className="mt-2 text-xs leading-relaxed text-zinc-400">{result.explanation}</p>
-
-            <div className="mt-4 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2">
-                <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                  <Zap className="h-3.5 w-3.5 text-zinc-500" /> Kernel Request
-                </span>
-                <span className="font-mono text-[11px] text-zinc-100">{result.powerRequest}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2">
-                <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                  {result.screenState.includes('Off') || result.screenState.includes('Asleep') ? (
-                    <MonitorOff className="h-3.5 w-3.5 text-zinc-500" />
-                  ) : (
-                    <Monitor className="h-3.5 w-3.5 text-zinc-500" />
-                  )}
-                  Display
-                </span>
-                <span className="text-right font-medium text-zinc-100">{result.screenState}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2">
-                <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                  <Keyboard className="h-3.5 w-3.5 text-zinc-500" /> Keyboard Backlight
-                </span>
-                <span className="text-right font-medium text-zinc-100">{result.keyboardState}</span>
-              </div>
-            </div>
+        {/* Calm Editorial Outcome Readout */}
+        <div
+          className={`relative overflow-hidden rounded-[22px] border border-white/[0.075] bg-gradient-to-b ${toneStyles.glow} bg-[#090b10] p-7 sm:p-8`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span className={`h-2 w-2 rounded-full ${toneStyles.dot}`} />
+            <span className={`font-mono text-xs font-medium ${toneStyles.text}`}>{state.tier}</span>
           </div>
 
-          {/* Priority Ladder Indicator */}
-          <div className="border-t border-white/[0.07] pt-3.5">
-            <p className="mb-2 font-mono text-[10px] tracking-wider text-zinc-500 uppercase">
-              Active Priority Tier
-            </p>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {LADDER.map((tier) => {
-                const isWinner = tier.id === result.tier;
-                return (
-                  <div
-                    key={tier.id}
-                    className={`rounded-lg border px-2.5 py-1.5 transition ${
-                      isWinner
-                        ? 'border-emerald-400/40 bg-emerald-400/12 text-white'
-                        : 'border-white/[0.05] bg-white/[0.015] text-zinc-500'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`font-mono text-[10px] font-semibold ${
-                          isWinner ? 'text-emerald-300' : 'text-zinc-500'
-                        }`}
-                      >
-                        {tier.id}
-                      </span>
-                      <span className="truncate text-[11px] font-medium">{tier.name}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          <div className="mt-4 flex items-center gap-3">
+            {state.tone === 'rose' ? (
+              <ShieldAlert className="h-5 w-5 shrink-0 text-rose-300" />
+            ) : state.tone === 'sky' ? (
+              <Moon className="h-5 w-5 shrink-0 text-sky-300" />
+            ) : state.tone === 'amber' ? (
+              <SunDim className="h-5 w-5 shrink-0 text-amber-300" />
+            ) : (
+              <Zap className="h-5 w-5 shrink-0 text-emerald-300" />
+            )}
+            <h3 className="text-xl font-semibold tracking-[-0.02em] text-zinc-100 sm:text-2xl">
+              {state.headline}
+            </h3>
           </div>
+
+          <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">{state.summary}</p>
+
+          <dl className="mt-7 divide-y divide-white/[0.06] border-t border-white/[0.06] text-xs">
+            <div className="flex items-center justify-between py-3">
+              <dt className="text-zinc-500">Kernel Request</dt>
+              <dd className="font-mono text-zinc-200">{state.request}</dd>
+            </div>
+            <div className="flex items-center justify-between py-3">
+              <dt className="text-zinc-500">Display</dt>
+              <dd className="font-medium text-zinc-200">{state.display}</dd>
+            </div>
+            <div className="flex items-center justify-between py-3">
+              <dt className="text-zinc-500">Keyboard Backlight</dt>
+              <dd className="font-medium text-zinc-200">{state.keyboard}</dd>
+            </div>
+          </dl>
         </div>
       </div>
     </div>

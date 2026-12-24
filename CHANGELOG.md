@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **PowerGuard** are documented in this file.
+All notable changes to **KiloWake** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -13,17 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loading States for Slow Actions:** Added spinning `Opening...` / `Optimizing...` loading states and instant toast feedback on the **Report / HTML Report** and **Optimize All** buttons while Windows generates the battery report.
 
 ### Changed
+- **Rebranded to KiloWake:** Renamed binaries (`KiloWake.exe`, `KiloWake.Daemon.exe`), setup installer (`KiloWake-Setup-vX.Y.Z.exe`), system tray, UI, and documentation to **KiloWake**, with automatic settings & history migration from legacy `%LocalAppData%\PowerGuard`.
 - **Modular Daemon Architecture & Strict Priority Engine:** Extracted `HardwareControl.cs` (brightness, ASUS keyboard backlight, display power, wrap-safe idle timing) and `PowerArbitrator.cs` (explicit `P0–P6` priority ladder & AC↔DC transition engine), slimmed `DaemonCore.cs` into a thin coordinator, and centralized shared UI tooltip copy in `ui/src/constants.ts`.
 - **Manual Sleep Stays Asleep on AC (Default ON):** Made `Only Wake After Auto-Sleep` enabled by default under **Automation → Wake & Continuity** and fixed manual sleep paths (`Sleep Now`, UI `Sleep`, Start Menu / Lid / Power button via `PBT_APMSUSPEND`) plus `KeepAwakeOnAC` so plugging in AC power while manually asleep never wakes the display unless you explicitly turn that toggle off.
-- **Unified Brand Icon Everywhere:** Windows system tray (`NotifyIcon`), taskbar, Start Menu, Desktop shortcut, installer, and app UI now all share the exact same curved PowerGuard shield + lightning icon (including native 20×20 / 24×24 DPI sizes for crisp tray rendering).
+- **Unified Brand Icon Everywhere:** Windows system tray (`NotifyIcon`), taskbar, Start Menu, Desktop shortcut, installer, and app UI now all share the exact same curved KiloWake shield + lightning icon (including native 20×20 / 24×24 DPI sizes for crisp tray rendering).
 - **Dark Liquid Glass System Tray Menu:** Replaced the default WinForms context menu with a custom Windows 11 DWM rounded dark glass menu (opened on both single left-click and right-click) featuring a seamless full-bleed live battery/status header, monochrome vector icons, symmetrical hover pills, quick Sleep & Display Off actions, and themed submenus.
 
 ## [0.1.0] - 2026-12-23
 
 ### Added
 - **2-Process Lightweight Windows Power Architecture:**
-  - **Headless Native Daemon (`PowerGuard.Daemon.exe`):** Pure Win32/C# tray background service (~5 MB idle RAM, 0% idle CPU) driven by kernel `WM_POWERBROADCAST` events, `CallNtPowerInformation`, `IOCTL_BATTERY_QUERY_INFORMATION`, and `PowerCreateRequest` with an authenticated local loopback JSON API.
-  - **Native WebView2 Liquid Glass Host (`PowerGuard.exe`):** Frameless Windows 11 DWM Acrylic/Mica/Solid window running a React 19 + Tailwind CSS v4 + Motion UI that exits completely on close (0 MB UI RAM in background).
+  - **Headless Native Daemon (`KiloWake.Daemon.exe`):** Pure Win32/C# tray background service (~5 MB idle RAM, 0% idle CPU) driven by kernel `WM_POWERBROADCAST` events, `CallNtPowerInformation`, `IOCTL_BATTERY_QUERY_INFORMATION`, and `PowerCreateRequest` with an authenticated local loopback JSON API.
+  - **Native WebView2 Liquid Glass Host (`KiloWake.exe`):** Frameless Windows 11 DWM Acrylic/Mica/Solid window running a React 19 + Tailwind CSS v4 + Motion UI that exits completely on close (0 MB UI RAM in background).
 - **Low-Battery Auto-Sleep & Seamless AC Auto-Wake:**
   - Automatically enters true Modern Standby (S0) when unplugged at or below your configurable battery threshold, with flicker grace delay, post-wake cooldown, snooze, and pre-sleep tray alert.
   - Automatically wakes on AC power reconnect via Windows Kernel-Power Event 105 (`WakeToRun`) with non-coalescing `SendInput` wake, optional network-ready post-wake command hook, and optional hands-free auto-unlock (`CONSOLELOCK` + Modern Standby `DelayLockInterval`).
@@ -32,5 +33,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Full Windows policy controls (Lid Close, Power Button, Display Off, Idle Sleep, Battery Hibernate, AC Unattended Sleep, Critical Battery Safety, Wakeup Lock, Login Startup) plus live battery hardware wear/capacity/voltage diagnostics and outage history timeline with interactive battery sparkline.
   - Portal-rendered Liquid Glass hover tooltips (`Tooltip` & `InfoTip`) explaining every control without cluttering the minimal UI.
 - **Modern Windows Installer & Automated Release Pipeline:**
-  - Single-file dark Windows 11 setup wizard (`PowerGuard-Setup-v0.1.0.exe`), native uninstaller (`Uninstall.exe`), Start Menu & Desktop shortcuts, Windows Installed Apps registration, and upgrade-safe user data in `%LocalAppData%\PowerGuard` (with `portable.flag` support).
+  - Single-file dark Windows 11 setup wizard (`KiloWake-Setup-v0.1.0.exe`), native uninstaller (`Uninstall.exe`), Start Menu & Desktop shortcuts, Windows Installed Apps registration, and upgrade-safe user data in `%LocalAppData%\KiloWake` (with `portable.flag` support).
   - Automated changelog-driven GitHub tagging, Windows installer builds, and GitHub Releases via `.github/workflows/release.yml` and `scripts/release.ps1`.

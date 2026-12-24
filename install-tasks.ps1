@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Registers Scheduled Tasks for headless PowerGuard.Daemon.exe (tray at login + wake on AC) and applies optimal power timings.
+    Registers Scheduled Tasks for headless KiloWake.Daemon.exe (tray at login + wake on AC) and applies optimal power timings.
 #>
 
 [CmdletBinding()]
@@ -9,11 +9,11 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $ScriptDir   = Split-Path -Parent $MyInvocation.MyCommand.Path
-$DaemonExe   = Join-Path $ScriptDir 'PowerGuard.Daemon.exe'
+$DaemonExe   = Join-Path $ScriptDir 'KiloWake.Daemon.exe'
 $CurrentUser = "$env:USERDOMAIN\$env:USERNAME"
 
 if (-not (Test-Path -LiteralPath $DaemonExe)) {
-    throw "PowerGuard.Daemon.exe not found at $DaemonExe. Run build.ps1 first."
+    throw "KiloWake.Daemon.exe not found at $DaemonExe. Run build.ps1 first."
 }
 
 function Escape-Xml { param([string]$Value) return [System.Security.SecurityElement]::Escape($Value) }
@@ -25,7 +25,7 @@ $monitorTaskXml = @"
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Author>$userEsc</Author>
-    <Description>Starts headless PowerGuard Daemon in the system tray at Windows logon.</Description>
+    <Description>Starts headless KiloWake Daemon in the system tray at Windows logon.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger><Enabled>true</Enabled><UserId>$userEsc</UserId></LogonTrigger>
@@ -85,10 +85,10 @@ $wakeTaskXml = @"
 </Task>
 "@
 
-Write-Host 'Registering BatteryAutoSleep_Monitor (PowerGuard.Daemon.exe --tray)...' -ForegroundColor Cyan
+Write-Host 'Registering BatteryAutoSleep_Monitor (KiloWake.Daemon.exe --tray)...' -ForegroundColor Cyan
 Register-ScheduledTask -TaskName 'BatteryAutoSleep_Monitor' -Xml $monitorTaskXml -Force | Out-Null
 
-Write-Host 'Registering BatteryAutoSleep_WakeOnAC (PowerGuard.Daemon.exe --wake)...' -ForegroundColor Cyan
+Write-Host 'Registering BatteryAutoSleep_WakeOnAC (KiloWake.Daemon.exe --wake)...' -ForegroundColor Cyan
 Register-ScheduledTask -TaskName 'BatteryAutoSleep_WakeOnAC' -Xml $wakeTaskXml -Force | Out-Null
 
 Write-Host 'Applying optimal Modern Standby wake timings...' -ForegroundColor Cyan

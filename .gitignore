@@ -8,6 +8,8 @@ windows-battery-report.html
 portable.flag
 
 # Build artifacts & dependencies
+KiloWake.exe
+KiloWake.Daemon.exe
 PowerGuard.exe
 PowerGuard.Daemon.exe
 Uninstall.exe

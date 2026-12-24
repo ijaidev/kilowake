@@ -5,7 +5,7 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 
-namespace PowerGuard.Daemon
+namespace KiloWake.Daemon
 {
     [DataContract]
     public class AppConfig
@@ -56,10 +56,10 @@ namespace PowerGuard.Daemon
                     _resolvedDataDir = BaseDir;
                     return _resolvedDataDir;
                 }
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "PowerGuard");
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string dir = Path.Combine(localAppData, "KiloWake");
                 try { Directory.CreateDirectory(dir); } catch { }
+                MigrateLegacyData(Path.Combine(localAppData, "PowerGuard"), dir);
                 MigrateLegacyData(BaseDir, dir);
                 _resolvedDataDir = dir;
                 return _resolvedDataDir;
@@ -71,7 +71,7 @@ namespace PowerGuard.Daemon
             try
             {
                 if (string.Equals(legacyDir.TrimEnd('\\'), targetDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
-                string[] files = new string[] { "config.json", "sessions.json", "powerguard.log" };
+                string[] files = new string[] { "config.json", "sessions.json", "kilowake.log" };
                 for (int i = 0; i < files.Length; i++)
                 {
                     string src = Path.Combine(legacyDir, files[i]);
@@ -86,7 +86,7 @@ namespace PowerGuard.Daemon
         }
 
         public static string ConfigPath { get { return Path.Combine(DataDir, "config.json"); } }
-        public static string LogPath { get { return Path.Combine(DataDir, "powerguard.log"); } }
+        public static string LogPath { get { return Path.Combine(DataDir, "kilowake.log"); } }
         public static string SessionsPath { get { return Path.Combine(DataDir, "sessions.json"); } }
         public static string AutoSleepMarkerPath { get { return Path.Combine(DataDir, "last-auto-sleep.txt"); } }
         public static string EndpointPath { get { return Path.Combine(DataDir, "daemon-endpoint.json"); } }

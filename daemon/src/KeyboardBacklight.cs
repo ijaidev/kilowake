@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace PowerGuard.Daemon
+namespace KiloWake.Daemon
 {
     /// <summary>
     /// Extensible hardware abstraction for laptop keyboard backlights.

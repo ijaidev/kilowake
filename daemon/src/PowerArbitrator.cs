@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 
-namespace PowerGuard.Daemon
+namespace KiloWake.Daemon
 {
     /// <summary>
-    /// Single source of truth for PowerGuard's priority hierarchy, AC<->DC mode transitions,
+    /// Single source of truth for KiloWake's priority hierarchy, AC<->DC mode transitions,
     /// low-battery Auto-Sleep, DC minimum-power screen dimming, and keyboard backlight sync.
     ///
     /// Strict Priority Order (highest -> lowest):

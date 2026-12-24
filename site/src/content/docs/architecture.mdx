@@ -1,26 +1,26 @@
 ---
 title: Architecture, Priority Engine & Contributing
 sidebarTitle: Architecture & API
-description: Deep dive into PowerGuard's 2-process architecture, P0–P6 Priority Arbitrator, modular Win32 daemon design, local build pipeline, and automated changelog releases.
+description: Deep dive into KiloWake's 2-process architecture, P0–P6 Priority Arbitrator, modular Win32 daemon design, local build pipeline, and automated changelog releases.
 section: Architecture & Reference
 order: 8
 ---
 
 import Callout from '../../components/mdx/Callout.astro';
 
-PowerGuard is engineered as an open-source-first Windows desktop application: **standard Windows APIs first**, zero Electron runtime bloat, cleanly decoupled hardware providers, and deterministic state transitions.
+KiloWake is engineered as an open-source-first Windows desktop application: **standard Windows APIs first**, zero Electron runtime bloat, cleanly decoupled hardware providers, and deterministic state transitions.
 
 ## 2-Process Architecture
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  PowerGuard.exe  (WebView2 Liquid Glass UI — On-Demand, 0 MB when shut) │
+│  KiloWake.exe  (WebView2 Liquid Glass UI — On-Demand, 0 MB when shut) │
 │  React 19 · TypeScript · Tailwind CSS v4 · Motion 15 · DWM Acrylic/Mica │
 └───────────────────────────────┬─────────────────────────────────────────┘
                                 │  Authenticated Loopback HTTP + X-PG-Token
                                 │  (ephemeral localhost port in daemon-endpoint.json)
 ┌───────────────────────────────▼─────────────────────────────────────────┐
-│  PowerGuard.Daemon.exe  (Headless Win32/C# — ~5 MB RAM, 0% Idle CPU)    │
+│  KiloWake.Daemon.exe  (Headless Win32/C# — ~5 MB RAM, 0% Idle CPU)    │
 │  ├─ DaemonCore.cs        Thin message-window & HTTP API coordinator     │
 │  ├─ PowerArbitrator.cs   Deterministic P0–P6 priority & AC↔DC engine    │
 │  ├─ HardwareControl.cs   WMI brightness, idle timer, display control    │
@@ -46,11 +46,11 @@ Every power event (`GUID_ACDC_POWER_SOURCE`, `GUID_BATTERY_PERCENTAGE_REMAINING`
 
 ## Building from Source (Windows 11 / 10)
 
-PowerGuard compiles natively using Windows' built-in .NET Framework `csc.exe` and Node.js — no Visual Studio installation required!
+KiloWake compiles natively using Windows' built-in .NET Framework `csc.exe` and Node.js — no Visual Studio installation required!
 
 ```powershell
 # Clones & builds everything: React UI, Daemon, WebView2 Host, Uninstall.exe,
-# dist\PowerGuard-Setup-v<ver>.exe, dist\PowerGuard-Portable-v<ver>.zip, and SHA256SUMS.txt
+# dist\KiloWake-Setup-v<ver>.exe, dist\KiloWake-Portable-v<ver>.zip, and SHA256SUMS.txt
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 # Fast daemon-only rebuild when working on C# backend files

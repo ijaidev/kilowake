@@ -156,7 +156,7 @@ export function AutomationPage({
               tooltip={{
                 title: 'Pre-Sleep Tray Alert',
                 content:
-                  'Shows a Windows tray notification during the grace countdown so you can click it to open PowerGuard and cancel sleep.',
+                  'Shows a Windows tray notification during the grace countdown so you can click it to open KiloWake and cancel sleep.',
               }}
               right={
                 <Toggle
