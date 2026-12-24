@@ -18,3 +18,7 @@ web/
 lib/
 ui/node_modules/
 ui/dist/
+site/node_modules/
+site/dist/
+site/.astro/
+site/public/pagefind/

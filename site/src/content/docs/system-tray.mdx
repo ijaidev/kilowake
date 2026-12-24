@@ -1,0 +1,37 @@
+---
+title: Liquid Glass System Tray
+sidebarTitle: System Tray
+description: Control PowerGuard instantaneously from the Windows 11 taskbar using the unified shield icon and native DWM dark glass context menu.
+section: Core Features
+order: 7
+---
+
+import DocShot from '../../components/mdx/DocShot.astro';
+import trayShot from '../../assets/screenshots/tray-menu.png';
+
+Because PowerGuard's WebView2 UI exits completely when closed, the **System Tray** is your zero-overhead command center — consuming roughly **5 MB of RAM** while giving you live battery status and one-click power actions.
+
+<DocShot
+  src={trayShot}
+  alt="PowerGuard native Windows 11 dark Liquid Glass system tray menu with open Snooze Auto-Sleep submenu"
+  caption="Native Windows 11 DWM rounded dark glass tray menu with live battery header and Snooze Auto-Sleep submenu."
+  compact={true}
+/>
+
+## Consistent Brand Icon Everywhere
+
+The tray icon, taskbar icon, Start Menu shortcut, Desktop shortcut, setup wizard, and in-app logo all share the exact same curved PowerGuard shield geometry — rasterized natively at crisp Windows DPI scales (`16×16`, `20×20`, `24×24`, `32×32`, `48×48`, `64×64`, `256×256`).
+
+## Single-Click Dark Glass Menu
+
+Click the PowerGuard shield icon in the system tray with **either a single left-click or a right-click** (double-clicking launches the full desktop UI directly):
+
+| Menu Action | What It Does |
+|---|---|
+| **Live Header Banner** | Displays current battery `%` pill (color-coded by tone: emerald active, amber battery, rose countdown, neutral paused) and live arbitrator state (e.g., `Background Active`, `Dimmed · Sleep ≤ 30%`). |
+| **Open PowerGuard** | Launches the native WebView2 Liquid Glass dashboard (`PowerGuard.exe`). |
+| **Pause / Resume Auto-Sleep** | Toggles low-battery auto-sleep immediately without opening the main window. |
+| **Snooze Auto-Sleep ▸** | Temporarily pauses auto-sleep for **30 minutes**, **1 hour**, or **2 hours**, or clears an active snooze with **Resume Now**. |
+| **Sleep Now** | Triggers a clean **manual** Modern Standby sleep (restores hardware state and clears the auto-sleep marker so plugging in AC won't accidentally wake it when Manual Sleep Protection is enabled). |
+| **Display Off** | Immediately blanks the display panel and turns off your keyboard backlight (when Auto-Off Keyboard Backlight is enabled). |
+| **Exit PowerGuard** | Cleanly restores screen brightness & keyboard backlight, releases any active `PowerRequest`, and exits the background daemon. |

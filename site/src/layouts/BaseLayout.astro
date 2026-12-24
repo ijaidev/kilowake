@@ -1,0 +1,81 @@
+---
+import '../styles/global.css';
+import { getCollection } from 'astro:content';
+import Navbar from '../components/Navbar.astro';
+import Footer from '../components/Footer.astro';
+import SearchModal, { type SearchFallbackItem } from '../components/SearchModal';
+import { SITE, loadChangelog } from '../lib/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  indexable?: boolean;
+}
+
+const {
+  title = `${SITE.name} — ${SITE.tagline}`,
+  description = SITE.description,
+  indexable = true,
+} = Astro.props;
+
+const { latestVersion } = loadChangelog();
+const docs = await getCollection('docs');
+
+const searchItems: SearchFallbackItem[] = [
+  ...docs
+    .sort((a, b) => a.data.order - b.data.order)
+    .map((d) => ({
+      url: `/docs/${d.id}`,
+      title: d.data.title,
+      description: d.data.description,
+      section: d.data.section,
+    })),
+  {
+    url: '/changelog',
+    title: `Changelog (v${latestVersion})`,
+    description: 'Release history, unreleased features, and version notes.',
+    section: 'Releases',
+  },
+];
+
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://powerguard.workers.dev');
+---
+
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#06070a" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#06070a] text-zinc-100 selection:bg-emerald-400/25 selection:text-emerald-200">
+    <Navbar latestVersion={latestVersion} currentPath={Astro.url.pathname} />
+
+    <div data-pagefind-body={indexable ? '' : undefined}>
+      <slot />
+    </div>
+
+    <Footer latestVersion={latestVersion} />
+    <SearchModal client:idle fallbackItems={searchItems} />
+  </body>
+</html>

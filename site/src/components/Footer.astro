@@ -1,0 +1,65 @@
+---
+import { BrandLogo } from './BrandLogo';
+import { SITE } from '../lib/site';
+
+interface Props {
+  latestVersion: string;
+}
+
+const { latestVersion } = Astro.props;
+---
+
+<footer class="border-t border-white/[0.07] bg-[#050609]">
+  <div class="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+    <div class="grid gap-10 md:grid-cols-4">
+      <div class="md:col-span-2">
+        <a href="/" class="inline-flex items-center gap-2.5">
+          <BrandLogo size={26} idPrefix="footer" />
+          <span class="text-sm font-semibold tracking-tight text-white">PowerGuard</span>
+        </a>
+        <p class="mt-3 max-w-sm text-sm leading-relaxed text-zinc-400">
+          Native 2-process Windows 11 power &amp; battery command center. Engineered with standard Win32 kernel APIs, ~5 MB idle tray footprint, and zero cloud telemetry.
+        </p>
+        <div class="mt-4 inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-mono text-[11px] text-zinc-400">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+          Latest Release: v{latestVersion} · Open Source
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-xs font-semibold tracking-wider text-zinc-300 uppercase">Documentation</h3>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-400">
+          <li><a href="/docs/getting-started" class="transition hover:text-white">Getting Started</a></li>
+          <li><a href="/docs/auto-sleep-wake" class="transition hover:text-white">Auto-Sleep &amp; AC Wake</a></li>
+          <li><a href="/docs/keep-awake" class="transition hover:text-white">Keep Awake (AC &amp; Battery)</a></li>
+          <li><a href="/docs/keyboard-backlight" class="transition hover:text-white">Keyboard Backlight</a></li>
+          <li><a href="/docs/power-controls" class="transition hover:text-white">Windows Power Controls</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 class="text-xs font-semibold tracking-wider text-zinc-300 uppercase">Project</h3>
+        <ul class="mt-3 space-y-2 text-sm text-zinc-400">
+          <li><a href="/docs/architecture" class="transition hover:text-white">Architecture &amp; Priority</a></li>
+          <li><a href="/docs/battery-health" class="transition hover:text-white">Battery Health &amp; History</a></li>
+          <li><a href="/changelog" class="transition hover:text-white">Changelog</a></li>
+          <li>
+            <a href={SITE.releasesUrl} target="_blank" rel="noreferrer" class="transition hover:text-white">
+              GitHub Releases
+            </a>
+          </li>
+          <li>
+            <a href={SITE.repoUrl} target="_blank" rel="noreferrer" class="transition hover:text-white">
+              Source Code
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="mt-12 flex flex-col items-start justify-between gap-3 border-t border-white/[0.06] pt-6 text-xs text-zinc-500 sm:flex-row sm:items-center">
+      <p>Built for Windows 11 / 10 laptops with Modern Standby (S0) &amp; ACPI S3 support.</p>
+      <p class="font-mono text-[11px] text-zinc-500">100% Local · 0% Idle CPU · Native WebView2</p>
+    </div>
+  </div>
+</footer>

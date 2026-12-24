@@ -1,0 +1,79 @@
+---
+title: Architecture, Priority Engine & Contributing
+sidebarTitle: Architecture & API
+description: Deep dive into PowerGuard's 2-process architecture, P0–P6 Priority Arbitrator, modular Win32 daemon design, local build pipeline, and automated changelog releases.
+section: Architecture & Reference
+order: 8
+---
+
+import Callout from '../../components/mdx/Callout.astro';
+
+PowerGuard is engineered as an open-source-first Windows desktop application: **standard Windows APIs first**, zero Electron runtime bloat, cleanly decoupled hardware providers, and deterministic state transitions.
+
+## 2-Process Architecture
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│  PowerGuard.exe  (WebView2 Liquid Glass UI — On-Demand, 0 MB when shut) │
+│  React 19 · TypeScript · Tailwind CSS v4 · Motion 15 · DWM Acrylic/Mica │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                │  Authenticated Loopback HTTP + X-PG-Token
+                                │  (ephemeral localhost port in daemon-endpoint.json)
+┌───────────────────────────────▼─────────────────────────────────────────┐
+│  PowerGuard.Daemon.exe  (Headless Win32/C# — ~5 MB RAM, 0% Idle CPU)    │
+│  ├─ DaemonCore.cs        Thin message-window & HTTP API coordinator     │
+│  ├─ PowerArbitrator.cs   Deterministic P0–P6 priority & AC↔DC engine    │
+│  ├─ HardwareControl.cs   WMI brightness, idle timer, display control    │
+│  ├─ KeyboardBacklight.cs HID LampArray (0x59) + pluggable OEM providers │
+│  ├─ PowerEngine.cs       PowrProf, IOCTL battery, PowerCreateRequest    │
+│  └─ TrayMenu.cs          Native Windows 11 DWM Liquid Glass tray menu   │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+## Explicit `P0–P6` Priority Ladder (`PowerArbitrator.cs`)
+
+Every power event (`GUID_ACDC_POWER_SOURCE`, `GUID_BATTERY_PERCENTAGE_REMAINING`, `GUID_CONSOLE_DISPLAY_STATE`, `PBT_APMSUSPEND`, user config updates) flows through one authoritative arbitration pass:
+
+| Tier | Rule | Behavior |
+|---|---|---|
+| **P0** | **Hardware Critical Safety Floor** | At `≤ CriticalBatteryPercent + 3%` (min `15%`), releases all holds and restores hardware so Windows can emergency-hibernate safely. |
+| **P1** | **Manual Sleep Protection** | Manual sleep clears the auto-sleep marker and suppresses AC wake / `KeepAwakeOnAC` while `OnlyWakeIfSleptByScript = true`. |
+| **P2** | **Low-Battery Auto-Sleep** | Top automation priority: at `≤ BatteryThresholdPercent` on DC, overrides Keep Awake on Battery, restores brightness/backlight, and enters Modern Standby (S0). |
+| **P3** | **Pause / Snooze / Cooldown** | Respects manual pause, temporary snooze timers, and post-wake cooldown windows. |
+| **P4** | **AC Power Rules** | Applies `KeepAwakeOnAC` (`Display` or `Execution`), performing zero-flash `DC 0%-Dim → AC Screen-Off` handoffs when power returns. |
+| **P5** | **DC Battery Keep-Awake** | Applies `KeepAwakeOnBattery` (`Display` or `Display (Dim)` with WMI `0%` dimming respecting Windows `VIDEOIDLE DC`), plus instant `AC Screen-Off → DC 0%-Dim` takeover. |
+| **P6** | **Default Windows Policy** | Releases all temporary `PowerRequest` handles cleanly. |
+
+## Building from Source (Windows 11 / 10)
+
+PowerGuard compiles natively using Windows' built-in .NET Framework `csc.exe` and Node.js — no Visual Studio installation required!
+
+```powershell
+# Clones & builds everything: React UI, Daemon, WebView2 Host, Uninstall.exe,
+# dist\PowerGuard-Setup-v<ver>.exe, dist\PowerGuard-Portable-v<ver>.zip, and SHA256SUMS.txt
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+
+# Fast daemon-only rebuild when working on C# backend files
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -SkipUiBuild
+```
+
+<Callout type="info" title="C# 5.0 Compiler Compatibility">
+  Because <code>build.ps1</code> compiles the C# daemon, WebView2 host, and native installer directly with Windows' inbox <code>csc.exe</code> (zero SDK install required for contributors or CI), all C# files intentionally use clean C# 5.0 syntax (no string interpolation <code>$"..."</code>, null-conditional <code>?.</code>, or expression-bodied members).
+</Callout>
+
+## Automated Changelog-Driven Releases
+
+Releases in `ijaidev/powerguard` are driven automatically from `CHANGELOG.md`:
+
+1. Stage upcoming work under `## [Unreleased]`. Pushing changes under `[Unreleased]` cleanly skips releasing.
+2. Promote changes to a new SemVer heading (or run `.\scripts\release.ps1 -PromoteVersion 0.2.0`) and push to `main`.
+3. `.github/workflows/release.yml` validates SemVer ordering (`new > latest tag`), non-empty notes, and tag uniqueness, builds the full Windows installer & portable bundle on `windows-latest`, generates `SHA256SUMS.txt`, creates the annotated tag `vX.Y.Z`, and publishes the GitHub Release automatically.
+
+## Contributing
+
+Contributions are welcome — especially:
+- Additional `IKeyboardBacklightProvider` OEM fallbacks in `daemon/src/KeyboardBacklight.cs` (Lenovo, Dell, HP, Acer, etc.)
+- Documentation improvements & guides inside `site/src/content/docs/`
+- Windows 10/11 Modern Standby edge-case diagnostics and test reports
+
+Browse the repository or open a pull request at [github.com/ijaidev/powerguard](https://github.com/ijaidev/powerguard).

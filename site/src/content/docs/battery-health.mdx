@@ -1,0 +1,55 @@
+---
+title: Battery Health, Diagnostics & History
+sidebarTitle: Battery & History
+description: Inspect real ACPI battery wear, design vs. full capacity, voltage, Wake-on-AC readiness, one-click optimization, HTML battery reports, and outage timelines.
+section: Hardware & Windows
+order: 6
+---
+
+import DocShot from '../../components/mdx/DocShot.astro';
+import healthShot from '../../assets/screenshots/health.png';
+import historyShot from '../../assets/screenshots/history.png';
+
+PowerGuard queries your laptop's ACPI battery driver directly via `IOCTL_BATTERY_QUERY_INFORMATION` and `CallNtPowerInformation` — surfacing live hardware telemetry, battery wear, and every power outage event in one place.
+
+<DocShot
+  src={healthShot}
+  alt="PowerGuard Battery & Health diagnostics screen showing 93% health, capacity, voltage, 4.8 MB daemon footprint, Wake-on-AC Readiness checks, and Quick Diagnostics"
+  caption="Battery & Health — direct ACPI battery diagnostics, Wake-on-AC readiness checklist, and one-click Quick Diagnostics."
+/>
+
+## Hardware Battery Telemetry
+
+- **Battery Health & Wear %:** Compares `FullChargedCapacity` against factory `DesignedCapacity` (`mWh`) directly from the ACPI battery controller.
+- **Live Power Flow:** Real-time charge/discharge rate in **Watts (`W`)**, current **Voltage (`V`)**, remaining energy (`Wh`), and chemistry (`Li-Ion` / `LiP`).
+- **Daemon Footprint:** Live memory readout for `PowerGuard.Daemon.exe` alongside lid sensor state and `0%` idle CPU status.
+
+## Wake-on-AC Readiness & Quick Diagnostics
+
+The **Wake-on-AC Readiness** checklist audits every Windows setting that can silently break automatic wake on power return:
+
+- **Modern Standby (`S0 Active`):** Detects whether your laptop uses Modern Standby (S0) or legacy ACPI S3 sleep.
+- **Wake-on-AC Task (`Event 105 Armed`):** Verifies the `BatteryAutoSleep_WakeOnAC` scheduled task is enabled with `WakeToRun`.
+- **Battery Hibernate (`Never`):** Warns if Windows would convert Modern Standby into un-wakeable hibernation after a delay.
+- **AC Unattended Sleep (`Never`):** Warns if Windows would immediately put an auto-woken PC back to sleep after 2 minutes.
+- **Kernel PowerRequest & Wakeup Lock:** Displays your active hold (`Execution`, `Display`, `Display (Dim)`, or `None`) and current lock-screen policy.
+
+### One-Click Quick Diagnostics
+
+- **Optimize All:** Automatically configures `Battery Hibernate = Never`, `AC Unattended Sleep = Never`, and arms the `Wake-on-AC` task in a single click (with live loading feedback).
+- **Test Sleep (3s):** Triggers a real 3-second countdown into auto-sleep Modern Standby so you can unplug/replug your charger and verify instant AC wake end-to-end.
+- **HTML Report:** Runs Windows' native `powercfg /batteryreport` in the background (showing an `Opening...` loading state) and opens the detailed historical battery capacity report in your browser.
+
+## Outage History & Sparkline Timeline
+
+<DocShot
+  src={historyShot}
+  alt="PowerGuard History screen showing total outages, last outage duration, battery delta, smooth battery trend sparkline, and filterable event logs"
+  caption="History — outage statistics, interactive battery trend sparkline with threshold marker, and filterable kernel event logs."
+/>
+
+Every auto-sleep outage and kernel power transition is recorded locally in `%LocalAppData%\PowerGuard\sessions.json` and `powerguard.log`:
+
+- **Outage Summary Cards:** Total outage count, last outage duration, and exact battery recovery delta (`30% → 32%`).
+- **Interactive Battery Trend Sparkline:** Hover across the charge curve to inspect historical battery percentage relative to your dashed Auto-Sleep threshold line.
+- **Category Filters:** Filter logs cleanly by **All**, **Outages**, **Power**, or **Config**, open the data folder directly, or clear logs anytime.

@@ -1,0 +1,52 @@
+---
+title: Windows Power Controls & Modes
+sidebarTitle: Power Controls
+description: Manage Windows 11 Power Modes, lid close, power button, display/sleep/hibernate timeouts, unattended sleep, and wake password directly via native PowrProf APIs.
+section: Hardware & Windows
+order: 5
+---
+
+import Callout from '../../components/mdx/Callout.astro';
+import DocShot from '../../components/mdx/DocShot.astro';
+import powerShot from '../../assets/screenshots/power-controls.png';
+
+Windows scatters power settings across the modern Settings app, legacy Control Panel applets, hidden `powercfg` GUIDs, and Registry keys. **Power Controls** brings every critical setting into one unified, instant Liquid Glass interface backed by native Win32 `PowrProf.dll` calls.
+
+<DocShot
+  src={powerShot}
+  alt="PowerGuard Power Controls screen showing On Battery / Plugged In profile toggle, Lid Close, Power Button, Display Off, Idle Sleep, Battery Hibernate, Critical Battery Safety, and Wake Lock"
+  caption="Power Controls — toggle cleanly between On Battery and Plugged In policies, configure timeouts, and sync Wake Password."
+/>
+
+## Windows 11 Power Mode (Overview)
+
+Switch seamlessly between **Efficiency**, **Balanced**, and **Performance** directly from the Overview dashboard:
+
+- Uses `PowerGetActualOverlayScheme` and `PowerSetActiveOverlayScheme` (Windows 11 22H2–24H2 overlay schemes) rather than deprecated `PowerGetEffectiveOverlayScheme`, ensuring selections stick reliably on modern laptops with OEM power sliders or Modern Standby.
+- Changes apply immediately to your active power source (AC or Battery) and stay synced with **Windows Settings → System → Power & battery**.
+
+## Buttons & Lid Policies (AC & Battery)
+
+Switch between **On Battery** and **Plugged In** at the top of **Power Controls** to configure each power source independently:
+
+- **Lid Close:** `Nothing`, `Sleep`, `Hibernate`, or `Shut down` (`LIDACTION`) — set **Plugged In → Nothing** if you run your laptop closed on an external monitor or as a home server.
+- **Power Button:** `Nothing`, `Sleep`, `Hibernate`, `Shut down`, or `Screen Off` (`PBUTTONACTION`).
+
+## Timeouts & Standby Policies
+
+| Control | Windows Setting | Why It Matters |
+|---|---|---|
+| **Display Off** | `VIDEOIDLE` (AC / DC) | Controls hardware screen-off on AC and also sets the automatic `0%` dim delay for **Keep Awake on Battery (Background mode)**. |
+| **Idle Sleep** | `STANDBYIDLE` (AC / DC) | Controls Windows' normal idle sleep timeout when Keep Awake is off. |
+| **Battery Hibernate** | `HIBERNATEIDLE` (DC) | Set to **`Never`** so Windows doesn't silently convert Modern Standby into slow disk hibernation during an outage (which would prevent instant AC auto-wake). |
+| **AC Unattended Sleep** | `UNATTENDSLEEP` (AC) | Set to **`Never`** so Windows doesn't put your laptop right back to sleep 2 minutes after PowerGuard wakes it automatically on AC! |
+
+<Callout type="tip" title="Not Turning Off After Your Display-Off Timeout?">
+  If your screen stays on past your configured Display Off timeout while Keep Awake is off, another background app (such as PowerToys Awake, a browser video tab, or a media player) is likely holding a Windows display request. Run <code>powercfg /requests</code> in an elevated terminal to see which process is holding <code>DISPLAY</code>.
+</Callout>
+
+## Security & Startup
+
+- **Critical Battery Safety:** Sets Windows' hardware emergency hibernation floor (`BATLEVELCRIT` / `BATACTIONCRIT`) so your laptop safely writes RAM to disk if battery ever hits critical levels. PowerGuard's `P0` safety floor always respects this threshold (`critical + 3%`).
+- **Require Password on Wakeup:** Synchronizes both `CONSOLELOCK` and Windows 11 Modern Standby `DelayLockInterval` cleanly (prompts UAC once if elevation is required).
+- **Start with Windows:** Toggles the `BatteryAutoSleep_Monitor` login scheduled task so the ~5 MB headless daemon starts automatically at login.

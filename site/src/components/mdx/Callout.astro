@@ -1,0 +1,40 @@
+---
+interface Props {
+  type?: 'info' | 'tip' | 'warning' | 'priority';
+  title?: string;
+}
+
+const { type = 'info', title } = Astro.props;
+
+const styles = {
+  info: {
+    border: 'border-sky-400/25 bg-sky-400/[0.06]',
+    badge: 'text-sky-300',
+    defaultTitle: 'Note',
+  },
+  tip: {
+    border: 'border-emerald-400/25 bg-emerald-400/[0.06]',
+    badge: 'text-emerald-300',
+    defaultTitle: 'Tip',
+  },
+  warning: {
+    border: 'border-amber-400/30 bg-amber-400/[0.07]',
+    badge: 'text-amber-300',
+    defaultTitle: 'Important',
+  },
+  priority: {
+    border: 'border-rose-400/30 bg-rose-400/[0.07]',
+    badge: 'text-rose-300',
+    defaultTitle: 'Priority Guarantee',
+  },
+}[type];
+---
+
+<div class:list={['not-prose my-6 rounded-2xl border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]', styles.border]}>
+  <p class:list={['text-xs font-semibold tracking-wider uppercase', styles.badge]}>
+    {title ?? styles.defaultTitle}
+  </p>
+  <div class="mt-1.5 text-sm leading-relaxed text-zinc-200 [&_code]:rounded [&_code]:border [&_code]:border-white/10 [&_code]:bg-black/30 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_strong]:text-white">
+    <slot />
+  </div>
+</div>

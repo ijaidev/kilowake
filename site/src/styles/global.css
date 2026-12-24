@@ -1,0 +1,189 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #06070a;
+  color: #f4f4f8;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: #06070a;
+  overflow-x: hidden;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Atmospheric obsidian lighting */
+.hero-ambient {
+  background:
+    radial-gradient(65% 48% at 50% -6%, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.015) 45%, transparent 72%),
+    radial-gradient(42% 38% at 78% 12%, rgba(52, 211, 153, 0.095) 0%, transparent 68%),
+    radial-gradient(38% 36% at 18% 22%, rgba(148, 163, 184, 0.065) 0%, transparent 70%);
+}
+
+.bg-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.11) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(75% 60% at 50% 25%, #000 10%, transparent 80%);
+  -webkit-mask-image: radial-gradient(75% 60% at 50% 25%, #000 10%, transparent 80%);
+}
+
+/* Liquid Glass surfaces matching the desktop app */
+.glass-panel {
+  position: relative;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.018) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    0 24px 64px -24px rgba(0, 0, 0, 0.85);
+}
+
+.glass-panel-hover {
+  transition: border-color 240ms ease, transform 240ms ease, box-shadow 240ms ease;
+}
+
+.glass-panel-hover:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 28px 72px -20px rgba(0, 0, 0, 0.92);
+}
+
+.glass-nav {
+  background: rgba(7, 8, 12, 0.72);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+}
+
+.glass-pill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.glass-window-frame {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.025) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 40px 100px -25px rgba(0, 0, 0, 0.92),
+    0 0 90px -30px rgba(52, 211, 153, 0.16);
+}
+
+/* Specular text gradient */
+.text-chrome {
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4ec 58%, #9ca3af 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Shiki / Docs Prose polish */
+.docs-prose {
+  --tw-prose-body: #c8ccd6;
+  --tw-prose-headings: #f8fafc;
+  --tw-prose-lead: #9ca3af;
+  --tw-prose-links: #6ee7b7;
+  --tw-prose-bold: #f4f4f8;
+  --tw-prose-counters: #71717a;
+  --tw-prose-bullets: #52525b;
+  --tw-prose-hr: rgba(255, 255, 255, 0.08);
+  --tw-prose-quotes: #e4e4e7;
+  --tw-prose-quote-borders: rgba(52, 211, 153, 0.45);
+  --tw-prose-code: #e2e8f0;
+  --tw-prose-pre-bg: #0b0d12;
+  --tw-prose-th-borders: rgba(255, 255, 255, 0.12);
+  --tw-prose-td-borders: rgba(255, 255, 255, 0.06);
+}
+
+.docs-prose :where(h2, h3, h4) {
+  scroll-margin-top: 5.5rem;
+  letter-spacing: -0.02em;
+}
+
+.docs-prose :where(code):not(:where(pre code)) {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 0.4rem;
+  padding: 0.14rem 0.42rem;
+  font-size: 0.85em;
+  font-weight: 500;
+}
+
+.docs-prose :where(code):not(:where(pre code))::before,
+.docs-prose :where(code):not(:where(pre code))::after {
+  content: none;
+}
+
+.docs-prose pre.astro-code {
+  border-radius: 0.875rem;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 1rem 1.25rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  font-size: 0.84rem;
+  line-height: 1.65;
+  overflow-x: auto;
+}
+
+.docs-prose table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  border-radius: 0.875rem;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.docs-prose thead th {
+  background: rgba(255, 255, 255, 0.04);
+  padding: 0.7rem 0.95rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #a1a1aa;
+}
+
+.docs-prose tbody td {
+  padding: 0.7rem 0.95rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.9rem;
+}
+
+/* Custom ultra-thin scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #06070a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
+}

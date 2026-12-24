@@ -1,0 +1,96 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE, loadChangelog } from '../lib/site';
+
+const { latestVersion, releases } = loadChangelog();
+
+function renderInlineMarkdown(text: string): string {
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return escaped
+    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-white">$1</strong>')
+    .replace(/`([^`]+)`/g, '<code class="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[12px] text-zinc-200">$1</code>')
+    .replace(/\n/g, '<br />');
+}
+---
+
+<BaseLayout
+  title={`Changelog — ${SITE.name}`}
+  description="Release history, upcoming unreleased improvements, and Windows installer milestones for PowerGuard."
+>
+  <section class="hero-ambient border-b border-white/[0.07] py-16 sm:py-20">
+    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300">
+          Latest: v{latestVersion}
+        </span>
+        <span class="font-mono text-xs text-zinc-500">Synced directly from CHANGELOG.md</span>
+      </div>
+      <h1 class="text-chrome mt-4 text-4xl font-semibold tracking-tight sm:text-5xl" data-pagefind-meta="title">
+        Changelog
+      </h1>
+      <p class="mt-3 max-w-2xl text-base text-zinc-400">
+        Every release is automatically validated, tagged, packaged into a signed-checksum Windows installer, and published via GitHub Actions whenever a new version is promoted in <code class="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-zinc-200">CHANGELOG.md</code>.
+      </p>
+    </div>
+  </section>
+
+  <section class="py-14 sm:py-16">
+    <div class="mx-auto max-w-4xl space-y-8 px-4 sm:px-6 lg:px-8">
+      {releases.map((rel) => (
+        <article class="glass-panel rounded-3xl p-6 sm:p-8">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-5">
+            <div class="flex items-center gap-3">
+              <h2 class="text-2xl font-semibold tracking-tight text-white">
+                {rel.isUnreleased ? 'Unreleased (Next)' : `v${rel.version}`}
+              </h2>
+              {rel.isUnreleased ? (
+                <span class="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 font-mono text-[11px] text-amber-300">
+                  In Development on main
+                </span>
+              ) : (
+                <span class="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 font-mono text-[11px] text-emerald-300">
+                  Released
+                </span>
+              )}
+            </div>
+
+            <div class="flex items-center gap-3">
+              {rel.date && <span class="font-mono text-xs text-zinc-400">{rel.date}</span>}
+              {!rel.isUnreleased && (
+                <a
+                  href={`${SITE.releasesUrl}/tag/v${rel.version}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="rounded-xl border border-white/12 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/25 hover:bg-white/[0.1] hover:text-white"
+                >
+                  GitHub Release →
+                </a>
+              )}
+            </div>
+          </div>
+
+          <div class="mt-6 space-y-6">
+            {rel.groups.map((grp) => (
+              <div>
+                <h3 class="font-mono text-xs font-semibold tracking-wider text-emerald-300 uppercase">
+                  {grp.heading}
+                </h3>
+                <ul class="mt-3 space-y-3">
+                  {grp.items.map((item) => (
+                    <li class="flex gap-3 text-sm leading-relaxed text-zinc-300">
+                      <span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-500"></span>
+                      <span set:html={renderInlineMarkdown(item)} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+</BaseLayout>
