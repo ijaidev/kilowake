@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Keep Awake on Battery with Minimum-Power Auto-Dim & Zero-Flash AC↔DC Handoff:** Added **Also Keep Awake on Battery** under **Automation → Wake & Continuity → Keep Awake on AC**. In **Screen + CPU** mode it keeps the screen awake normally; in **Background** mode on battery it prevents Modern Standby sleep by keeping the display active and dimming brightness to `0%` after Windows' **On Battery → Display Off** timeout, seamlessly handing off between DC `0%`-dim and AC true hardware screen-off as power switches — while always giving top priority to low-battery Auto-Sleep (`≤ 30%`) and the hardware critical-battery floor.
-- **Auto-Off Keyboard Backlight (ASUS ACPI EC):** Automatically turns off keyboard backlight via `\\.\ATKACPI` (no admin required) whenever the display turns off (on AC or DC) or dims on battery, and restores your exact previous backlight level on wake or input.
+- **Auto-Off Keyboard Backlight (Windows HID LampArray + Pluggable OEM Fallback):** Uses standard Windows 11 HID Lighting & Illumination (`LampArray`, Usage Page `0x59`) first, with cleanly isolated pluggable OEM ACPI fallback (`IKeyboardBacklightProvider`), automatically turning off keyboard backlight on display-off or battery dim and restoring your exact previous level on wake/input (gracefully hidden on unsupported devices).
 - **Loading States for Slow Actions:** Added spinning `Opening...` / `Optimizing...` loading states and instant toast feedback on the **Report / HTML Report** and **Optimize All** buttons while Windows generates the battery report.
 
 ### Changed

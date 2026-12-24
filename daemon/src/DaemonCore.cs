@@ -130,7 +130,7 @@ namespace PowerGuard.Daemon
             RefreshTrayTooltip();
 
             AppLogger.Log("Daemon", string.Format("PowerGuard Daemon started (PID={0}, API={1}, ModernStandby={2}, KbdBacklight={3}).",
-                Process.GetCurrentProcess().Id, _apiUrl, PowerEngine.IsModernStandby(), HardwareControl.IsKeyboardBacklightSupported()),
+                Process.GetCurrentProcess().Id, _apiUrl, PowerEngine.IsModernStandby(), HardwareControl.KeyboardBacklightProviderName),
                 initialCfg.EnableLogging);
 
             // Auto-trim working set 3s after startup and 10s after UI closes (~5 MB idle RAM)

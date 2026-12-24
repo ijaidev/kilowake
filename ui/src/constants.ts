@@ -35,7 +35,7 @@ export const TOOLTIPS = {
   autoDimKeyboard: {
     title: 'Auto-Off Keyboard Backlight',
     content:
-      'Automatically turns off your ASUS keyboard backlight via ACPI EC whenever the screen turns off (on AC or Battery) or dims in Battery Background mode, and restores your exact previous brightness level when you wake or touch the laptop.',
+      'Automatically turns off your keyboard backlight whenever the screen turns off (on AC or Battery) or dims in Battery Background mode, and restores your exact previous brightness level when you wake or touch the laptop. Uses Windows HID LampArray when available, with automatic OEM ACPI fallback.',
   },
   wakeLock: {
     title: 'Require Password on Wakeup',
