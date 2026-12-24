@@ -138,7 +138,9 @@ try {
     $daemonSrc = @(
         $asmDaemon,
         (Join-Path $RootDir 'daemon\src\AppConfig.cs'),
+        (Join-Path $RootDir 'daemon\src\HardwareControl.cs'),
         (Join-Path $RootDir 'daemon\src\PowerEngine.cs'),
+        (Join-Path $RootDir 'daemon\src\PowerArbitrator.cs'),
         (Join-Path $RootDir 'daemon\src\TrayMenu.cs'),
         (Join-Path $RootDir 'daemon\src\DaemonCore.cs'),
         (Join-Path $RootDir 'daemon\src\DaemonProgram.cs')

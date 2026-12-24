@@ -15,6 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { AppConfig, DaemonState } from '../types';
+import { TOOLTIPS } from '../constants';
 import { BatteryGauge } from '../components/BatteryGauge';
 import {
   GlassButton,
@@ -204,11 +205,7 @@ export function OverviewPage({
           icon={<Moon size={16} strokeWidth={1.65} />}
           title="Auto-Sleep"
           meta={cfg.AutoSleepEnabled ? `≤ ${cfg.BatteryThresholdPercent}%` : 'Off'}
-          tooltip={{
-            title: 'Auto-Sleep on Low Battery',
-            content:
-              'Automatically enters Modern Standby (S0) when unplugged at or below your threshold. Your open apps stay paused in RAM for instant wake.',
-          }}
+          tooltip={TOOLTIPS.autoSleep}
           checked={cfg.AutoSleepEnabled}
           onChange={(v) => onSaveConfig({ AutoSleepEnabled: v })}
         />
@@ -216,11 +213,7 @@ export function OverviewPage({
           icon={<Sun size={16} strokeWidth={1.65} />}
           title="Wake on AC"
           meta={state.health.WakeTaskEnabled ? 'Armed' : 'Off'}
-          tooltip={{
-            title: 'Automatic Wake on Charger',
-            content:
-              'Listens for Windows Kernel-Power Event 105 so your laptop wakes automatically the moment AC power returns and resumes your running apps.',
-          }}
+          tooltip={TOOLTIPS.wakeOnAc}
           checked={cfg.AutoWakeEnabled && state.health.WakeTaskEnabled}
           onChange={onSetWakeTask}
         />
@@ -238,12 +231,7 @@ export function OverviewPage({
                   ? 'AC · Background'
                   : 'AC · Screen + CPU'
           }
-          tooltip={{
-            title: cfg.KeepAwakeOnBattery ? 'Keep Awake (AC + Battery)' : 'Keep Awake (AC Power Only)',
-            content: cfg.KeepAwakeOnBattery
-              ? 'Keeps your laptop awake on AC and battery without editing Windows Power Controls. In Background mode on battery, this will NOT turn off the screen — instead it dims brightness to 0% after your On Battery Display Off timeout to prevent Modern Standby sleep, and auto-sleeps at your battery threshold.'
-              : 'Holds a temporary Windows kernel PowerRequest while plugged in, overriding idle sleep without editing your Windows Power Controls. Enable "Also Keep Awake on Battery" in Automation to extend it on battery.',
-          }}
+          tooltip={cfg.KeepAwakeOnBattery ? TOOLTIPS.keepAwakeBattery : TOOLTIPS.keepAwakeAc}
           checked={cfg.KeepAwakeOnAC}
           onChange={(v) => onSaveConfig({ KeepAwakeOnAC: v })}
         />
@@ -251,11 +239,7 @@ export function OverviewPage({
           icon={<Lock size={16} strokeWidth={1.65} />}
           title="Wake Lock"
           meta={ws.RequirePasswordOnWake ? 'Password' : 'Unlocked'}
-          tooltip={{
-            title: 'Require Password on Wakeup',
-            content:
-              'Controls whether Windows locks the screen after sleep. Turn OFF for hands-free auto-resume when AC power reconnects.',
-          }}
+          tooltip={TOOLTIPS.wakeLock}
           checked={ws.RequirePasswordOnWake}
           disabled={busyPassword}
           tone="white"

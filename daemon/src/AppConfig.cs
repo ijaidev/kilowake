@@ -18,6 +18,7 @@ namespace PowerGuard.Daemon
         [DataMember] public bool OnlyWakeIfSleptByScript { get; set; }
         [DataMember] public bool KeepAwakeOnAC { get; set; }
         [DataMember] public bool KeepAwakeOnBattery { get; set; }
+        [DataMember] public bool AutoDimKeyboardBacklight { get; set; }
         [DataMember] public string KeepAwakeMode { get; set; }
         [DataMember] public string BackdropStyle { get; set; }
         [DataMember] public bool NotifyBeforeSleep { get; set; }
@@ -34,6 +35,7 @@ namespace PowerGuard.Daemon
             OnlyWakeIfSleptByScript = true;
             KeepAwakeOnAC = true;
             KeepAwakeOnBattery = false;
+            AutoDimKeyboardBacklight = true;
             KeepAwakeMode = "Display";
             BackdropStyle = "Acrylic";
             NotifyBeforeSleep = true;
@@ -108,6 +110,7 @@ namespace PowerGuard.Daemon
                     if (json.IndexOf("AutoWakeEnabled", StringComparison.OrdinalIgnoreCase) < 0) loaded.AutoWakeEnabled = true;
                     if (json.IndexOf("OnlyWakeIfSleptByScript", StringComparison.OrdinalIgnoreCase) < 0) loaded.OnlyWakeIfSleptByScript = true;
                     if (json.IndexOf("KeepAwakeOnAC", StringComparison.OrdinalIgnoreCase) < 0) loaded.KeepAwakeOnAC = true;
+                    if (json.IndexOf("AutoDimKeyboardBacklight", StringComparison.OrdinalIgnoreCase) < 0) loaded.AutoDimKeyboardBacklight = true;
                     if (json.IndexOf("NotifyBeforeSleep", StringComparison.OrdinalIgnoreCase) < 0) loaded.NotifyBeforeSleep = true;
                     if (string.IsNullOrEmpty(loaded.KeepAwakeMode) || (loaded.KeepAwakeMode != "Display" && loaded.KeepAwakeMode != "Execution"))
                         loaded.KeepAwakeMode = "Display";

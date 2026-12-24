@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
@@ -56,6 +55,7 @@ namespace PowerGuard.Daemon
         [DataMember] public int PowerButtonAc { get; set; }
         [DataMember] public int PowerButtonDc { get; set; }
         [DataMember] public int DisplayTimeoutAcMin { get; set; }
+        [DataMember] public int DisplayTimeoutAcSec { get; set; }
         [DataMember] public int DisplayTimeoutDcMin { get; set; }
         [DataMember] public int DisplayTimeoutDcSec { get; set; }
         [DataMember] public int SleepTimeoutAcMin { get; set; }
@@ -154,15 +154,6 @@ namespace PowerGuard.Daemon
         private const int PowerRequestSystemRequired = 1;
         private const int PowerRequestExecutionRequired = 3;
 
-        private const uint INPUT_MOUSE = 0;
-        private const uint MOUSEEVENTF_MOVE = 0x0001;
-        private const uint WM_SYSCOMMAND = 0x0112;
-        private const int SC_MONITORPOWER = 0xF170;
-        private const int MONITOR_OFF = 2;
-        private const int MONITOR_ON = -1;
-        private const uint SMTO_ABORTIFHUNG = 0x0002;
-        private static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
-
         [StructLayout(LayoutKind.Sequential)]
         private struct SYSTEM_BATTERY_STATE
         {
@@ -208,9 +199,6 @@ namespace PowerGuard.Daemon
         }
         [StructLayout(LayoutKind.Sequential)] private struct BATTERY_WAIT_STATUS { public uint BatteryTag, Timeout, PowerState, LowCapacity, HighCapacity; }
         [StructLayout(LayoutKind.Sequential)] private struct BATTERY_STATUS { public uint PowerState, Capacity, Voltage; public int Rate; }
-        [StructLayout(LayoutKind.Sequential)] private struct INPUT { public uint type; public MOUSEINPUT mi; }
-        [StructLayout(LayoutKind.Sequential)] private struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
-        [StructLayout(LayoutKind.Sequential)] private struct LASTINPUTINFO { public uint cbSize, dwTime; }
 
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr PowerCreateRequest(ref REASON_CONTEXT Context);
         [DllImport("kernel32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool PowerSetRequest(IntPtr h, int type);
@@ -230,9 +218,6 @@ namespace PowerGuard.Daemon
         [DllImport("user32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] public static extern bool UnregisterPowerSettingNotification(IntPtr handle);
         [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr RegisterSuspendResumeNotification(IntPtr hRecipient, int flags);
         [DllImport("user32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] public static extern bool UnregisterSuspendResumeNotification(IntPtr handle);
-        [DllImport("user32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
-        [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
-        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)] private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
         [DllImport("user32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] public static extern bool DestroyIcon(IntPtr hIcon);
         [DllImport("user32.dll", SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] public static extern bool LockWorkStation();
 
@@ -263,12 +248,6 @@ namespace PowerGuard.Daemon
                 EmptyWorkingSet(Process.GetCurrentProcess().Handle);
             }
             catch { }
-        }
-
-        public static uint GetLastInputTick()
-        {
-            LASTINPUTINFO lii = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)) };
-            return GetLastInputInfo(ref lii) ? lii.dwTime : 0;
         }
 
         public static bool IsModernStandby()
@@ -483,7 +462,16 @@ namespace PowerGuard.Daemon
             s.LidActionDc = TryReadPowerSetting(GUID_SUB_BUTTONS, GUID_LIDACTION, false, out v) ? (int)v : 1;
             s.PowerButtonAc = TryReadPowerSetting(GUID_SUB_BUTTONS, GUID_PBUTTONACTION, true, out v) ? (int)v : 1;
             s.PowerButtonDc = TryReadPowerSetting(GUID_SUB_BUTTONS, GUID_PBUTTONACTION, false, out v) ? (int)v : 1;
-            s.DisplayTimeoutAcMin = TryReadPowerSetting(GUID_SUB_VIDEO, GUID_VIDEOIDLE, true, out v) ? SecToMin(v) : 0;
+            if (TryReadPowerSetting(GUID_SUB_VIDEO, GUID_VIDEOIDLE, true, out v))
+            {
+                s.DisplayTimeoutAcSec = (int)v;
+                s.DisplayTimeoutAcMin = SecToMin(v);
+            }
+            else
+            {
+                s.DisplayTimeoutAcSec = 0;
+                s.DisplayTimeoutAcMin = 0;
+            }
             if (TryReadPowerSetting(GUID_SUB_VIDEO, GUID_VIDEOIDLE, false, out v))
             {
                 s.DisplayTimeoutDcSec = (int)v;
@@ -514,64 +502,6 @@ namespace PowerGuard.Daemon
             RunHiddenCommand("powercfg.exe", string.Format("{0} SCHEME_CURRENT {1} {2} {3}", cmd, subgroupAlias, settingAlias, value), out ec1);
             RunHiddenCommand("powercfg.exe", "/setactive SCHEME_CURRENT", out ec2);
             return ec1 == 0 && ec2 == 0;
-        }
-
-        public static int GetScreenBrightness()
-        {
-            try
-            {
-                ManagementScope scope = new ManagementScope(@"\\.\root\wmi");
-                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT CurrentBrightness FROM WmiMonitorBrightness")))
-                using (ManagementObjectCollection results = searcher.Get())
-                {
-                    foreach (ManagementObject obj in results)
-                    {
-                        try
-                        {
-                            object val = obj["CurrentBrightness"];
-                            if (val != null) return Convert.ToInt32(val);
-                        }
-                        finally { obj.Dispose(); }
-                    }
-                }
-            }
-            catch { }
-            return -1;
-        }
-
-        public static bool SetScreenBrightness(int percent)
-        {
-            byte target = (byte)Math.Max(0, Math.Min(100, percent));
-            try
-            {
-                ManagementScope scope = new ManagementScope(@"\\.\root\wmi");
-                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM WmiMonitorBrightnessMethods")))
-                using (ManagementObjectCollection results = searcher.Get())
-                {
-                    foreach (ManagementObject obj in results)
-                    {
-                        try
-                        {
-                            obj.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, target });
-                            return true;
-                        }
-                        finally { obj.Dispose(); }
-                    }
-                }
-            }
-            catch { }
-            return false;
-        }
-
-        public static void WakeDisplayOnly()
-        {
-            IntPtr res;
-            SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_ON), SMTO_ABORTIFHUNG, 1500, out res);
-            INPUT[] s1 = new INPUT[1]; s1[0].type = INPUT_MOUSE; s1[0].mi.dx = 1; s1[0].mi.dwFlags = MOUSEEVENTF_MOVE;
-            SendInput(1, s1, Marshal.SizeOf(typeof(INPUT)));
-            Thread.Sleep(40);
-            INPUT[] s2 = new INPUT[1]; s2[0].type = INPUT_MOUSE; s2[0].mi.dx = -1; s2[0].mi.dwFlags = MOUSEEVENTF_MOVE;
-            SendInput(1, s2, Marshal.SizeOf(typeof(INPUT)));
         }
 
         public static void SetKeepAwake(bool enabled, string mode)
@@ -634,33 +564,11 @@ namespace PowerGuard.Daemon
             else SleepSessionStore.ClearSleepMarker();
             if (IsModernStandby())
             {
-                IntPtr target = (hwnd != IntPtr.Zero) ? hwnd : HWND_BROADCAST;
-                IntPtr res;
-                SendMessageTimeout(target, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_OFF), SMTO_ABORTIFHUNG, 2000, out res);
+                HardwareControl.TurnScreenOff(hwnd);
                 return true;
             }
             Application.SetSuspendState(PowerState.Suspend, false, false);
             return false;
-        }
-
-        public static void TurnScreenOff(IntPtr hwnd)
-        {
-            IntPtr target = (hwnd != IntPtr.Zero) ? hwnd : HWND_BROADCAST;
-            IntPtr res;
-            SendMessageTimeout(target, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_OFF), SMTO_ABORTIFHUNG, 1500, out res);
-        }
-
-        public static void WakeSystemAndDisplay()
-        {
-            SetKeepAwake(true, "Display");
-            IntPtr res;
-            SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_ON), SMTO_ABORTIFHUNG, 1500, out res);
-
-            INPUT[] s1 = new INPUT[1]; s1[0].type = INPUT_MOUSE; s1[0].mi.dx = 2; s1[0].mi.dwFlags = MOUSEEVENTF_MOVE;
-            SendInput(1, s1, Marshal.SizeOf(typeof(INPUT)));
-            Thread.Sleep(60);
-            INPUT[] s2 = new INPUT[1]; s2[0].type = INPUT_MOUSE; s2[0].mi.dx = -2; s2[0].mi.dwFlags = MOUSEEVENTF_MOVE;
-            SendInput(1, s2, Marshal.SizeOf(typeof(INPUT)));
         }
 
         public static double WaitForNetworkReady(int maxSeconds)

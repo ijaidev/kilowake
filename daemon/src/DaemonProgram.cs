@@ -71,7 +71,7 @@ namespace PowerGuard.Daemon
 
             try
             {
-                PowerEngine.WakeSystemAndDisplay();
+                HardwareControl.WakeSystemAndDisplay();
 
                 if (hadAutoSleep)
                 {

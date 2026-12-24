@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { BatteryCharging, Bell, Moon, Play, ShieldCheck, Sun, Terminal, Zap } from 'lucide-react';
+import {
+  BatteryCharging,
+  Bell,
+  Keyboard,
+  Moon,
+  Play,
+  ShieldCheck,
+  Sun,
+  Terminal,
+  Zap,
+} from 'lucide-react';
 import type { AppConfig, DaemonState } from '../types';
+import { TOOLTIPS } from '../constants';
 import {
   Divider,
   GlassButton,
@@ -73,12 +84,8 @@ export function AutomationPage({
           <SettingRow
             icon={<Moon size={15} strokeWidth={1.65} />}
             title="Auto-Sleep on Battery"
-            hint="Modern Standby (S0)"
-            tooltip={{
-              title: 'Auto-Sleep on Battery',
-              content:
-                'Puts the laptop into Modern Standby (S0) when unplugged at or below your threshold. Never forces Hibernate so AC reconnect can wake it automatically.',
-            }}
+            hint="Priority 1 · Modern Standby (S0)"
+            tooltip={TOOLTIPS.autoSleep}
             right={
               <Toggle
                 checked={cfg.AutoSleepEnabled}
@@ -170,11 +177,7 @@ export function AutomationPage({
             icon={<Sun size={15} strokeWidth={1.65} />}
             title="Wake on Charger Reconnect"
             hint="Kernel-Power Event 105"
-            tooltip={{
-              title: 'Wake on Charger Reconnect',
-              content:
-                'Arms a Windows Scheduled Task on Kernel-Power Event 105 (AC Online) to wake the laptop from Modern Standby and resume all open apps.',
-            }}
+            tooltip={TOOLTIPS.wakeOnAc}
             right={
               <Toggle
                 checked={cfg.AutoWakeEnabled && state.health.WakeTaskEnabled}
@@ -188,11 +191,7 @@ export function AutomationPage({
             title="Only Wake After Auto-Sleep"
             hint="Manual sleep stays asleep on AC"
             dimmed={!cfg.AutoWakeEnabled}
-            tooltip={{
-              title: 'Ignore Manual Sleep on AC (Default ON)',
-              content:
-                'When ON, plugging in AC only wakes the laptop if PowerGuard\'s low-battery Auto-Sleep put it to sleep. Manual sleep (Start Menu, lid close, power button, or Sleep Now) stays asleep while charging. Turn OFF to wake on AC from any sleep.',
-            }}
+            tooltip={TOOLTIPS.onlyWakeAuto}
             right={
               <Toggle
                 checked={cfg.OnlyWakeIfSleptByScript}
@@ -204,11 +203,7 @@ export function AutomationPage({
           <SettingRow
             icon={<Zap size={15} strokeWidth={1.65} />}
             title="Keep Awake on AC"
-            tooltip={{
-              title: 'Keep Awake vs Power Controls',
-              content:
-                'Holds a temporary Windows kernel PowerRequest while plugged in, overriding Idle Sleep without changing your saved Windows Power Controls.',
-            }}
+            tooltip={TOOLTIPS.keepAwakeAc}
             right={
               <Toggle
                 checked={cfg.KeepAwakeOnAC}
@@ -228,11 +223,7 @@ export function AutomationPage({
                 : 'Auto-releases above critical battery floor'
             }
             dimmed={!cfg.KeepAwakeOnAC}
-            tooltip={{
-              title: 'Keep Awake on Battery (Modern Standby Safe)',
-              content:
-                'Keeps your laptop awake on battery without editing Windows\' sleep timeouts, and automatically releases at your Auto-Sleep threshold so Modern Standby & Wake-on-AC still work. In Background mode on battery, this will NOT turn off the screen (Windows Modern Standby would force sleep) — instead, it dims brightness to minimum (0%) after your Windows "On Battery → Display Off" timeout and restores instantly on input.',
-            }}
+            tooltip={TOOLTIPS.keepAwakeBattery}
             right={
               <Toggle
                 checked={cfg.KeepAwakeOnBattery}
@@ -244,11 +235,7 @@ export function AutomationPage({
           <SettingRow
             title="Keep-Awake Mode"
             dimmed={!cfg.KeepAwakeOnAC}
-            tooltip={{
-              title: 'Screen + CPU vs Background',
-              content:
-                'Screen + CPU keeps both display and apps awake normally on AC and Battery. Background turns off the screen on AC while apps run; on Battery (when enabled), it will NOT turn off the screen — instead it dims brightness to 0% after your Windows "On Battery → Display Off" duration to prevent Modern Standby sleep while saving maximum power.',
-            }}
+            tooltip={TOOLTIPS.keepAwakeMode}
             right={
               <SegmentedControl
                 id="keep-mode"
@@ -261,6 +248,23 @@ export function AutomationPage({
               />
             }
           />
+          {state.keyboardBacklightSupported !== false && (
+            <>
+              <Divider />
+              <SettingRow
+                icon={<Keyboard size={15} strokeWidth={1.65} />}
+                title="Auto-Off Keyboard Backlight"
+                hint="Follows screen off & battery dim"
+                tooltip={TOOLTIPS.autoDimKeyboard}
+                right={
+                  <Toggle
+                    checked={cfg.AutoDimKeyboardBacklight ?? true}
+                    onChange={(v) => onSaveConfig({ AutoDimKeyboardBacklight: v })}
+                  />
+                }
+              />
+            </>
+          )}
         </SpotlightCard>
       </motion.section>
 

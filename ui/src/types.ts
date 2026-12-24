@@ -41,6 +41,7 @@ export interface AppConfig {
   OnlyWakeIfSleptByScript: boolean;
   KeepAwakeOnAC: boolean;
   KeepAwakeOnBattery: boolean;
+  AutoDimKeyboardBacklight: boolean;
   KeepAwakeMode: 'Display' | 'Execution';
   BackdropStyle: BackdropStyle;
   NotifyBeforeSleep: boolean;
@@ -55,6 +56,7 @@ export interface WindowsPowerSettings {
   PowerButtonAc: number;
   PowerButtonDc: number;
   DisplayTimeoutAcMin: number;
+  DisplayTimeoutAcSec?: number;
   DisplayTimeoutDcMin: number;
   DisplayTimeoutDcSec?: number;
   SleepTimeoutAcMin: number;
@@ -94,6 +96,7 @@ export interface DaemonState {
   statusText: string;
   statusTone: 'green' | 'cyan' | 'amber' | 'rose' | 'neutral';
   activePowerRequestMode: string;
+  keyboardBacklightSupported?: boolean;
   graceCountdown: number;
   testSleepCountdown: number;
   snoozeRemainingMin: number;
