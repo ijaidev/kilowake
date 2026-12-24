@@ -296,7 +296,7 @@ export default function PrioritySimulator() {
         <div
           className={`relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b ${toneStyles.glow} bg-[#090b10] p-7 transition-colors duration-300 sm:p-8`}
         >
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={state.id}
               initial={{ opacity: 0, y: 6 }}

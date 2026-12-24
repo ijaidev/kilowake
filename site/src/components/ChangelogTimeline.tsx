@@ -197,7 +197,7 @@ export default function ChangelogTimeline({ releases, releasesUrl }: Props) {
           aria-hidden="true"
         />
 
-        <AnimatePresence mode="popLayout">
+        <AnimatePresence mode="popLayout" initial={false}>
           {filteredReleases.map((rel, relIdx) => {
             const isLatestReleased =
               !rel.isUnreleased &&
