@@ -13,6 +13,18 @@ export const SITE = {
   author: 'ijaidev',
 } as const;
 
+/**
+ * Direct GitHub Releases CDN link for the Windows Setup .exe installer.
+ * Automatically stays in sync with CHANGELOG.md (no backend or Worker needed).
+ */
+export function getDirectInstallerUrl(version: string): string {
+  const filename =
+    version === '0.1.0'
+      ? `PowerGuard-Setup-v${version}.exe`
+      : `KiloWake-Setup-v${version}.exe`;
+  return `${SITE.releasesUrl}/download/v${version}/${filename}`;
+}
+
 export const DOC_SECTIONS = [
   'Getting Started',
   'Core Features',

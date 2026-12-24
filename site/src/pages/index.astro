@@ -6,7 +6,7 @@ import InteractiveShowcase, { type ShowcaseSlide } from '../components/Interacti
 import PrioritySimulator from '../components/PrioritySimulator';
 import ComparisonBars from '../components/ComparisonBars';
 import CopyCliPill from '../components/CopyCliPill';
-import { SITE, loadChangelog } from '../lib/site';
+import { SITE, getDirectInstallerUrl, loadChangelog } from '../lib/site';
 
 import overviewShot from '../assets/screenshots/overview.png';
 import automationShot from '../assets/screenshots/automation-wake.png';
@@ -16,6 +16,7 @@ import historyShot from '../assets/screenshots/history.png';
 import trayShot from '../assets/screenshots/tray-menu.png';
 
 const { latestVersion } = loadChangelog();
+const downloadUrl = getDirectInstallerUrl(latestVersion);
 
 const [optOverview, optAuto, optPower, optHealth, optHistory, optTray] = await Promise.all([
   getImage({ src: overviewShot, format: 'webp', width: 1600, quality: 92 }),
@@ -152,9 +153,7 @@ const features = [
 
         <div class="anim-enter anim-delay-3 mt-10 flex flex-wrap items-center justify-center gap-3.5">
           <a
-            href={SITE.latestReleaseUrl}
-            target="_blank"
-            rel="noreferrer"
+            href={downloadUrl}
             class="inline-flex h-11 items-center gap-2 rounded-full bg-zinc-100 px-7 text-sm font-semibold text-zinc-950 shadow-[0_18px_48px_-14px_rgba(255,255,255,0.45)] transition duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.98]"
           >
             Download for Windows
@@ -356,9 +355,7 @@ const features = [
 
       <div class="mt-9 flex flex-wrap items-center justify-center gap-3.5">
         <a
-          href={SITE.latestReleaseUrl}
-          target="_blank"
-          rel="noreferrer"
+          href={downloadUrl}
           class="inline-flex h-11 items-center rounded-full bg-zinc-100 px-7 text-sm font-semibold text-zinc-950 shadow-[0_18px_48px_-14px_rgba(255,255,255,0.45)] transition duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.98]"
         >
           Download KiloWake v{latestVersion}

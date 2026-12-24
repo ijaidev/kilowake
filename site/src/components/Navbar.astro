@@ -1,13 +1,14 @@
 ---
 import { BrandLogo } from './BrandLogo';
-import { SITE } from '../lib/site';
+import { SITE, getDirectInstallerUrl } from '../lib/site';
 
 interface Props {
   latestVersion: string;
   currentPath: string;
 }
 
-const { currentPath } = Astro.props;
+const { latestVersion, currentPath } = Astro.props;
+const downloadUrl = getDirectInstallerUrl(latestVersion);
 
 const navLinks = [
   { href: '/#features', label: 'Features', match: '' },
@@ -79,9 +80,7 @@ const navLinks = [
       </a>
 
       <a
-        href={SITE.latestReleaseUrl}
-        target="_blank"
-        rel="noreferrer"
+        href={downloadUrl}
         class="inline-flex h-8 items-center rounded-full bg-zinc-100 px-4 text-[13px] font-semibold text-zinc-950 transition hover:bg-white active:scale-[0.98]"
       >
         Download
