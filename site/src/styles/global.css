@@ -33,11 +33,54 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Restraint-first zenith illumination (no noisy dot grids) */
+/* Subtle architectural zenith illumination */
 .hero-zenith {
   background:
-    radial-gradient(58% 42% at 50% -4%, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.015) 48%, transparent 74%),
-    radial-gradient(38% 34% at 50% 42%, rgba(52, 211, 153, 0.075) 0%, transparent 70%);
+    radial-gradient(60% 42% at 50% -4%, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.015) 48%, transparent 74%),
+    radial-gradient(40% 34% at 50% 42%, rgba(52, 211, 153, 0.08) 0%, transparent 70%);
+}
+
+@keyframes aura-breathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translate(-50%, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.04);
+  }
+}
+
+.hero-aura {
+  animation: aura-breathe 7.5s ease-in-out infinite;
+}
+
+/* Staggered above-the-fold CSS entrance (zero FOUC, zero layout shift) */
+@keyframes fade-lift {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-enter {
+  animation: fade-lift 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-delay-1 { animation-delay: 60ms; }
+.anim-delay-2 { animation-delay: 140ms; }
+.anim-delay-3 { animation-delay: 220ms; }
+.anim-delay-4 { animation-delay: 300ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-enter,
+  .hero-aura {
+    animation: none !important;
+  }
 }
 
 /* Precision milled-glass surfaces */
@@ -50,33 +93,99 @@ body {
 
 .glass-surface {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.042) 0%, rgba(255, 255, 255, 0.014) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.075);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
     0 24px 60px -28px rgba(0, 0, 0, 0.85);
 }
 
 .glass-pill {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.022) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.095);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .glass-stage {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.018) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.018) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.115);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 50px 120px -30px rgba(0, 0, 0, 0.94),
-    0 0 120px -40px rgba(52, 211, 153, 0.15);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 54px 130px -30px rgba(0, 0, 0, 0.94),
+    0 0 130px -42px rgba(52, 211, 153, 0.16);
 }
 
-/* Specular display gradient (softened off-white, zero harsh halation) */
+/* Cursor-tracking specular card glow (mirrors the desktop app!) */
+.spotlight-cell {
+  position: relative;
+  overflow: hidden;
+}
+
+.spotlight-cell::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 280ms ease;
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.055),
+    transparent 70%
+  );
+}
+
+.spotlight-cell:hover::before {
+  opacity: 1;
+}
+
+/* Specular display gradient (soft off-white, zero halation) */
 .text-chrome {
   background: linear-gradient(180deg, #f8f9fc 0%, #dcdde5 62%, #8e93a4 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* Tactile hardware-grade range slider */
+.kw-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.kw-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: #f8fafc;
+  border: 2px solid #0b0d13;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.75);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
+}
+
+.kw-slider:hover::-webkit-slider-thumb,
+.kw-slider:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.14);
+  box-shadow:
+    0 0 0 4px rgba(52, 211, 153, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.8);
+}
+
+.kw-slider::-moz-range-thumb {
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: #f8fafc;
+  border: 2px solid #0b0d13;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.75);
+  transition: transform 160ms ease;
 }
 
 /* Breathable documentation typography */
@@ -131,16 +240,59 @@ body {
   content: none;
 }
 
-.docs-prose pre.astro-code {
+.docs-prose .code-wrap {
+  position: relative;
   margin-top: 1.5rem;
   margin-bottom: 1.5rem;
+}
+
+.docs-prose pre.astro-code {
+  margin-top: 0;
+  margin-bottom: 0;
   border-radius: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 1.25rem 1.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  padding: 1.15rem 1.35rem;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
-  font-size: 0.84rem;
+  font-size: 0.8125rem;
   line-height: 1.7;
   overflow-x: auto;
+}
+
+.code-copy-btn {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(14, 16, 23, 0.85);
+  backdrop-filter: blur(10px);
+  padding: 0.3rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #a1a1aa;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 180ms ease, color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.code-wrap:hover .code-copy-btn,
+.code-copy-btn:focus-visible,
+.code-copy-btn[data-copied="true"] {
+  opacity: 1;
+}
+
+.code-copy-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(24, 28, 38, 0.95);
+}
+
+.code-copy-btn[data-copied="true"] {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.35);
 }
 
 .docs-prose table {
@@ -168,6 +320,10 @@ body {
   padding: 0.85rem 1.15rem;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   font-size: 0.9rem;
+}
+
+.docs-prose tbody td:first-child {
+  white-space: nowrap;
 }
 
 /* Custom minimal scrollbar */

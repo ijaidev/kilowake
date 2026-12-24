@@ -17,13 +17,17 @@ const navLinks = [
 ---
 
 <header class="glass-nav sticky top-0 z-40 w-full">
-  <div class="mx-auto flex h-[68px] max-w-6xl items-center justify-between gap-6 px-6 sm:px-8">
-    <a href="/" class="group flex items-center gap-2.5 focus:outline-none">
+  <div class="mx-auto flex h-[68px] max-w-6xl items-center justify-between gap-4 px-6 sm:px-8 md:grid md:grid-cols-[1fr_auto_1fr]">
+    <!-- Left: Brand -->
+    <a href="/" class="group inline-flex items-center gap-2.5 justify-self-start focus:outline-none">
       <BrandLogo size={26} idPrefix="nav" />
-      <span class="text-[15px] font-semibold tracking-[-0.02em] text-zinc-100">KiloWake</span>
+      <span class="text-[15px] font-semibold tracking-[-0.02em] text-zinc-100 transition group-hover:text-white">
+        KiloWake
+      </span>
     </a>
 
-    <nav class="hidden items-center gap-1 md:flex" aria-label="Primary">
+    <!-- Center: Mathematically Centered Primary Nav -->
+    <nav class="hidden items-center justify-self-center gap-1 md:flex" aria-label="Primary">
       {navLinks.map((link) => {
         const isActive = link.match !== '' && currentPath.startsWith(link.match);
         return (
@@ -32,8 +36,8 @@ const navLinks = [
             class:list={[
               'rounded-full px-4 py-1.5 text-[13.5px] font-medium transition',
               isActive
-                ? 'bg-white/[0.08] text-white'
-                : 'text-zinc-400 hover:text-zinc-100',
+                ? 'bg-white/[0.08] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
+                : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100',
             ]}
           >
             {link.label}
@@ -42,7 +46,8 @@ const navLinks = [
       })}
     </nav>
 
-    <div class="flex items-center gap-2.5">
+    <!-- Right: Search + GitHub + Download + Mobile Menu -->
+    <div class="flex items-center justify-self-end gap-2">
       <button
         type="button"
         data-open-search
@@ -53,8 +58,11 @@ const navLinks = [
           <circle cx="11" cy="11" r="8"></circle>
           <path d="m21 21-4.3-4.3"></path>
         </svg>
-        <kbd class="hidden font-mono text-[10px] text-zinc-500 group-hover:text-zinc-300 sm:inline">
-          ⌘K
+        <kbd
+          data-shortcut-kbd
+          class="hidden font-mono text-[10px] text-zinc-500 transition group-hover:text-zinc-300 sm:inline"
+        >
+          Ctrl K
         </kbd>
       </button>
 
@@ -62,7 +70,7 @@ const navLinks = [
         href={SITE.repoUrl}
         target="_blank"
         rel="noreferrer"
-        class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-zinc-400 transition hover:border-white/15 hover:bg-white/[0.06] hover:text-zinc-100"
+        class="hidden h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-zinc-400 transition hover:border-white/15 hover:bg-white/[0.06] hover:text-zinc-100 sm:inline-flex"
         aria-label="KiloWake on GitHub"
       >
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -74,11 +82,56 @@ const navLinks = [
         href={SITE.latestReleaseUrl}
         target="_blank"
         rel="noreferrer"
-        class="inline-flex h-8 items-center rounded-full bg-zinc-100 px-4 text-[13px] font-semibold text-zinc-950 transition hover:bg-white"
+        class="inline-flex h-8 items-center rounded-full bg-zinc-100 px-4 text-[13px] font-semibold text-zinc-950 transition hover:bg-white active:scale-[0.98]"
       >
         Download
       </a>
+
+      <!-- Mobile menu toggle -->
+      <button
+        type="button"
+        data-mobile-menu-toggle
+        aria-expanded="false"
+        aria-label="Toggle navigation menu"
+        class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition hover:bg-white/[0.08] md:hidden"
+      >
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M5 8h14M5 16h14" />
+        </svg>
+      </button>
     </div>
+  </div>
+
+  <!-- Mobile Dropdown Navigation -->
+  <div
+    data-mobile-menu
+    class="hidden border-t border-white/[0.06] bg-[#08090d]/95 px-6 py-4 backdrop-blur-xl md:hidden"
+  >
+    <nav class="flex flex-col gap-1" aria-label="Mobile navigation">
+      {navLinks.map((link) => {
+        const isActive = link.match !== '' && currentPath.startsWith(link.match);
+        return (
+          <a
+            href={link.href}
+            data-mobile-link
+            class:list={[
+              'rounded-xl px-3.5 py-2.5 text-sm font-medium transition',
+              isActive ? 'bg-white/[0.08] text-white' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white',
+            ]}
+          >
+            {link.label}
+          </a>
+        );
+      })}
+      <a
+        href={SITE.repoUrl}
+        target="_blank"
+        rel="noreferrer"
+        class="rounded-xl px-3.5 py-2.5 text-sm font-medium text-zinc-400 transition hover:bg-white/[0.04] hover:text-white"
+      >
+        GitHub →
+      </a>
+    </nav>
   </div>
 </header>
 
@@ -88,4 +141,25 @@ const navLinks = [
       window.dispatchEvent(new CustomEvent('pg:open-search'));
     });
   });
+
+  if (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)) {
+    document.querySelectorAll('[data-shortcut-kbd]').forEach((el) => {
+      el.textContent = '⌘K';
+    });
+  }
+
+  const toggle = document.querySelector<HTMLButtonElement>('[data-mobile-menu-toggle]');
+  const drawer = document.querySelector<HTMLElement>('[data-mobile-menu]');
+  if (toggle && drawer) {
+    toggle.addEventListener('click', () => {
+      const open = drawer.classList.toggle('hidden') === false;
+      toggle.setAttribute('aria-expanded', String(open));
+    });
+    drawer.querySelectorAll('[data-mobile-link]').forEach((a) => {
+      a.addEventListener('click', () => {
+        drawer.classList.add('hidden');
+        toggle.setAttribute('aria-expanded', 'false');
+      });
+    });
+  }
 </script>

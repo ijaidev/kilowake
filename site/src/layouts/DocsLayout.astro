@@ -97,7 +97,7 @@ const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
                           class:list={[
                             'flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13.5px] transition',
                             active
-                              ? 'bg-white/[0.08] font-medium text-white'
+                              ? 'bg-white/[0.08] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
                               : 'text-zinc-400 hover:bg-white/[0.035] hover:text-zinc-200',
                           ]}
                         >
@@ -146,7 +146,7 @@ const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
           {prevDoc ? (
             <a
               href={`/docs/${prevDoc.id}`}
-              class="glass-surface group flex flex-col rounded-2xl p-5 transition hover:border-white/15"
+              class="glass-surface group flex flex-col rounded-2xl p-5 transition hover:-translate-y-0.5 hover:border-white/15"
             >
               <span class="font-mono text-[10.5px] tracking-wider text-zinc-500 uppercase">
                 ← Previous
@@ -162,7 +162,7 @@ const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
           {nextDoc && (
             <a
               href={`/docs/${nextDoc.id}`}
-              class="glass-surface group flex flex-col items-end rounded-2xl p-5 text-right transition hover:border-white/15"
+              class="glass-surface group flex flex-col items-end rounded-2xl p-5 text-right transition hover:-translate-y-0.5 hover:border-white/15"
             >
               <span class="font-mono text-[10.5px] tracking-wider text-zinc-500 uppercase">
                 Next →
@@ -206,7 +206,32 @@ const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
     </div>
   </div>
 
+  <!-- Lightbox Overlay for Zoomable Doc Screenshots -->
+  <div
+    id="doc-lightbox"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/90 p-6 backdrop-blur-xl"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Zoomed screenshot"
+  >
+    <button
+      type="button"
+      id="doc-lightbox-close"
+      class="fixed top-6 right-6 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/10 text-lg text-white transition hover:bg-white/20"
+      aria-label="Close zoomed screenshot"
+    >
+      ×
+    </button>
+    <img
+      id="doc-lightbox-img"
+      src=""
+      alt=""
+      class="max-h-[88vh] max-w-[92vw] rounded-2xl border border-white/12 shadow-[0_32px_100px_rgba(0,0,0,0.95)]"
+    />
+  </div>
+
   <script>
+    // TOC Scroll Spy
     const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'));
     if (links.length > 0) {
       const headings = links
@@ -233,5 +258,68 @@ const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
 
       headings.forEach((h) => observer.observe(h));
     }
+
+    // Copy buttons for every Shiki code block
+    document.querySelectorAll<HTMLPreElement>('.docs-prose pre.astro-code').forEach((pre) => {
+      if (pre.parentElement?.classList.contains('code-wrap')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap';
+      pre.parentNode?.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'code-copy-btn';
+      btn.textContent = 'Copy';
+      btn.addEventListener('click', async () => {
+        const text = pre.innerText || '';
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          // fallback ignored
+        }
+        btn.dataset.copied = 'true';
+        btn.textContent = 'Copied';
+        setTimeout(() => {
+          btn.dataset.copied = 'false';
+          btn.textContent = 'Copy';
+        }, 1600);
+      });
+      wrap.appendChild(btn);
+    });
+
+    // Click-to-zoom lightbox on DocShot images
+    const lb = document.getElementById('doc-lightbox');
+    const lbImg = document.getElementById('doc-lightbox-img') as HTMLImageElement | null;
+    const lbClose = document.getElementById('doc-lightbox-close');
+
+    const closeLb = () => lb?.classList.add('hidden') ?? lb?.classList.remove('flex');
+    document.querySelectorAll<HTMLImageElement>('[data-doc-zoom]').forEach((img) => {
+      img.addEventListener('click', () => {
+        if (!lb || !lbImg) return;
+        lbImg.src = img.currentSrc || img.src;
+        lbImg.alt = img.alt;
+        lb.classList.remove('hidden');
+        lb.classList.add('flex');
+      });
+    });
+
+    lb?.addEventListener('click', (e) => {
+      if (e.target === lb || e.target === lbClose) {
+        lb.classList.add('hidden');
+        lb.classList.remove('flex');
+      }
+    });
+    lbClose?.addEventListener('click', () => {
+      lb?.classList.add('hidden');
+      lb?.classList.remove('flex');
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && lb && !lb.classList.contains('hidden')) {
+        lb.classList.add('hidden');
+        lb.classList.remove('flex');
+      }
+    });
+    void closeLb;
   </script>
 </BaseLayout>

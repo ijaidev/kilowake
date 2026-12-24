@@ -4,6 +4,8 @@ import { getImage } from 'astro:assets';
 import { BrandLogo } from '../components/BrandLogo';
 import InteractiveShowcase, { type ShowcaseSlide } from '../components/InteractiveShowcase';
 import PrioritySimulator from '../components/PrioritySimulator';
+import ComparisonBars from '../components/ComparisonBars';
+import CopyCliPill from '../components/CopyCliPill';
 import { SITE, loadChangelog } from '../lib/site';
 
 import overviewShot from '../assets/screenshots/overview.png';
@@ -118,52 +120,58 @@ const features = [
 
 <BaseLayout>
   <!-- CHAPTER 1: SCULPTURAL HERO -->
-  <section class="hero-zenith relative overflow-hidden pt-24 pb-28 sm:pt-32 sm:pb-36">
-    <div class="mx-auto max-w-6xl px-6 sm:px-8">
+  <section class="hero-zenith relative overflow-hidden pt-20 pb-28 sm:pt-28 sm:pb-36">
+    <!-- Subtle Breathing Ambient Halo -->
+    <div
+      class="hero-aura pointer-events-none absolute top-16 left-1/2 h-[340px] w-[720px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(52,211,153,0.12),transparent_72%)] blur-2xl"
+      aria-hidden="true"
+    ></div>
+
+    <div class="relative mx-auto max-w-6xl px-6 sm:px-8">
       <div class="mx-auto max-w-3xl text-center">
         <a
           href="/changelog"
-          class="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium whitespace-nowrap text-zinc-400 transition hover:border-white/20 hover:text-zinc-200"
+          class="anim-enter glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium whitespace-nowrap text-zinc-400 transition hover:border-white/20 hover:text-zinc-200"
         >
-          <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
+          <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
           <span>KiloWake v{latestVersion}</span>
           <span class="text-zinc-600">·</span>
           <span>Windows 11 &amp; 10</span>
         </a>
 
         <h1
-          class="text-chrome mt-8 text-5xl font-semibold tracking-[-0.045em] leading-[1.03] sm:text-7xl"
+          class="anim-enter anim-delay-1 text-chrome mt-7 text-[2.5rem] font-semibold tracking-[-0.045em] leading-[1.06] sm:text-7xl sm:leading-[1.03]"
           data-pagefind-meta="title:KiloWake"
         >
           Sleep without loss.<br />Wake on power.
         </h1>
 
-        <p class="mx-auto mt-6 max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
+        <p class="anim-enter anim-delay-2 mx-auto mt-6 max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
           Native Windows power automation. 5 MB in tray. Zero idle CPU.
         </p>
 
-        <div class="mt-10 flex flex-wrap items-center justify-center gap-4">
+        <div class="anim-enter anim-delay-3 mt-10 flex flex-wrap items-center justify-center gap-3.5">
           <a
             href={SITE.latestReleaseUrl}
             target="_blank"
             rel="noreferrer"
-            class="inline-flex items-center gap-2.5 rounded-full bg-zinc-100 px-7 py-3 text-sm font-semibold text-zinc-950 shadow-[0_18px_48px_-14px_rgba(255,255,255,0.45)] transition hover:-translate-y-0.5 hover:bg-white"
+            class="inline-flex h-11 items-center gap-2 rounded-full bg-zinc-100 px-7 text-sm font-semibold text-zinc-950 shadow-[0_18px_48px_-14px_rgba(255,255,255,0.45)] transition duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.98]"
           >
             Download for Windows
           </a>
 
           <a
             href="/docs/getting-started"
-            class="inline-flex items-center gap-1.5 rounded-full px-5 py-3 text-sm font-medium text-zinc-400 transition hover:text-white"
+            class="glass-pill group inline-flex h-11 items-center gap-1.5 rounded-full px-6 text-sm font-medium text-zinc-300 transition duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.07] hover:text-white active:scale-[0.98]"
           >
             Read the docs
-            <span aria-hidden="true">→</span>
+            <span class="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true">→</span>
           </a>
         </div>
       </div>
 
       <!-- Product Hero Stage -->
-      <div class="mt-20 sm:mt-24">
+      <div class="anim-enter anim-delay-4 mt-16 sm:mt-20">
         <InteractiveShowcase client:load slides={slides} />
       </div>
     </div>
@@ -208,9 +216,10 @@ const features = [
 
         <a
           href="/docs/architecture"
-          class="text-sm font-medium text-zinc-400 transition hover:text-white"
+          class="group inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400 transition hover:text-white"
         >
-          Architecture →
+          Architecture
+          <span class="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true">→</span>
         </a>
       </div>
 
@@ -218,7 +227,7 @@ const features = [
     </div>
   </section>
 
-  <!-- CHAPTER 4: MINIMALIST HAIRLINE FEATURE GRID -->
+  <!-- CHAPTER 4: MINIMALIST HAIRLINE FEATURE GRID WITH CURSOR SPOTLIGHT -->
   <section id="features" class="border-t border-white/[0.06] py-28 sm:py-36">
     <div class="mx-auto max-w-6xl px-6 sm:px-8">
       <div class="max-w-xl">
@@ -230,14 +239,15 @@ const features = [
         </h2>
       </div>
 
-      <div class="mt-16 grid grid-cols-1 overflow-hidden rounded-[28px] border border-white/[0.07] bg-white/[0.06] gap-px md:grid-cols-2 lg:grid-cols-3">
+      <div class="mt-16 grid grid-cols-1 gap-px overflow-hidden rounded-[28px] border border-white/[0.075] bg-white/[0.065] md:grid-cols-2 lg:grid-cols-3">
         {features.map((f) => (
           <a
             href={f.href}
-            class="group flex flex-col justify-between bg-[#08090d] p-8 transition duration-300 hover:bg-[#0c0e14] sm:p-10"
+            data-spotlight
+            class="spotlight-cell group flex flex-col justify-between bg-[#08090d] p-8 transition-colors duration-300 hover:bg-[#0b0d13] sm:p-10"
           >
             <div>
-              <div class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition group-hover:border-white/15 group-hover:text-white">
+              <div class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition duration-200 group-hover:-translate-y-0.5 group-hover:border-white/15 group-hover:bg-white/[0.06] group-hover:text-white">
                 {f.icon === 'moon' && (
                   <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
@@ -288,7 +298,7 @@ const features = [
               class="mt-7 inline-flex items-center gap-1 text-xs font-medium text-zinc-500 transition group-hover:text-zinc-200"
               data-pagefind-ignore
             >
-              Read guide <span class="transition group-hover:translate-x-0.5">→</span>
+              Read guide <span class="transition-transform duration-200 group-hover:translate-x-0.5">→</span>
             </span>
           </a>
         ))}
@@ -313,27 +323,7 @@ const features = [
         </div>
 
         <div class="glass-surface rounded-[26px] p-7 sm:p-9">
-          <div class="space-y-6">
-            <div>
-              <div class="flex items-baseline justify-between text-xs">
-                <span class="font-medium text-zinc-100">KiloWake Setup</span>
-                <span class="tabular font-mono text-emerald-300">0.61 MB</span>
-              </div>
-              <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <div class="h-full w-[2%] min-w-[10px] rounded-full bg-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.7)]"></div>
-              </div>
-            </div>
-
-            <div>
-              <div class="flex items-baseline justify-between text-xs">
-                <span class="text-zinc-500">Typical Electron Utility</span>
-                <span class="tabular font-mono text-zinc-500">~200 MB</span>
-              </div>
-              <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <div class="h-full w-full rounded-full bg-zinc-700/60"></div>
-              </div>
-            </div>
-          </div>
+          <ComparisonBars client:visible />
 
           <div class="mt-8 divide-y divide-white/[0.06] border-t border-white/[0.06] text-xs">
             <div class="flex items-center justify-between py-3.5">
@@ -364,27 +354,35 @@ const features = [
         Per-user installer. No admin required. Preserves settings across updates.
       </p>
 
-      <div class="mt-9 flex flex-wrap items-center justify-center gap-4">
+      <div class="mt-9 flex flex-wrap items-center justify-center gap-3.5">
         <a
           href={SITE.latestReleaseUrl}
           target="_blank"
           rel="noreferrer"
-          class="inline-flex items-center rounded-full bg-zinc-100 px-7 py-3 text-sm font-semibold text-zinc-950 shadow-[0_18px_48px_-14px_rgba(255,255,255,0.45)] transition hover:-translate-y-0.5 hover:bg-white"
+          class="inline-flex h-11 items-center rounded-full bg-zinc-100 px-7 text-sm font-semibold text-zinc-950 shadow-[0_18px_48px_-14px_rgba(255,255,255,0.45)] transition duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.98]"
         >
           Download KiloWake v{latestVersion}
         </a>
         <a
           href="/docs/getting-started"
-          class="inline-flex items-center rounded-full px-5 py-3 text-sm font-medium text-zinc-400 transition hover:text-white"
+          class="glass-pill group inline-flex h-11 items-center gap-1.5 rounded-full px-6 text-sm font-medium text-zinc-300 transition duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.07] hover:text-white active:scale-[0.98]"
         >
-          Silent CLI &amp; Portable →
+          Silent CLI &amp; Portable
+          <span class="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true">→</span>
         </a>
       </div>
 
-      <div class="mx-auto mt-10 inline-flex items-center rounded-full border border-white/[0.08] bg-white/[0.025] px-5 py-2.5 font-mono text-xs text-zinc-400">
-        <span class="mr-2 text-zinc-600">$</span>
-        .\KiloWake-Setup-v{latestVersion}.exe --silent
-      </div>
+      <CopyCliPill client:visible command={`.\\KiloWake-Setup-v${latestVersion}.exe --silent`} />
     </div>
   </section>
+
+  <script>
+    document.querySelectorAll<HTMLElement>('[data-spotlight]').forEach((cell) => {
+      cell.addEventListener('pointermove', (e) => {
+        const rect = cell.getBoundingClientRect();
+        cell.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+        cell.style.setProperty('--my', `${e.clientY - rect.top}px`);
+      });
+    });
+  </script>
 </BaseLayout>

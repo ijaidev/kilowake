@@ -14,12 +14,12 @@
 .EXAMPLE
     .\scripts\release.ps1 -PromoteVersion 4.3.0
     .\scripts\release.ps1 -DryRun
-    .\scripts\release.ps1 -Repo ijaidev/powerguard
+    .\scripts\release.ps1 -Repo ijaidev/kilowake
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Repo = 'ijaidev/powerguard',
+    [string]$Repo = 'ijaidev/kilowake',
     [string]$PromoteVersion,
     [string]$TargetBranch = 'main',
     [switch]$DryRun,

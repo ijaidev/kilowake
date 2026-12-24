@@ -26,7 +26,7 @@ KiloWake is a lightweight **2-process Windows 11 / 10 power & battery automation
 
 ## Option 1: Windows Installer (Recommended)
 
-1. Download **`KiloWake-Setup-vX.Y.Z.exe`** from [GitHub Releases](https://github.com/ijaidev/powerguard/releases/latest).
+1. Download **`KiloWake-Setup-vX.Y.Z.exe`** from [GitHub Releases](https://github.com/ijaidev/kilowake/releases/latest).
 2. Double-click the installer — a dark native Windows 11 setup wizard handles everything automatically:
    - Installs per-user to `%LocalAppData%\Programs\KiloWake`
    - Creates **Start Menu** and optional **Desktop** shortcuts with the unified KiloWake shield icon
@@ -50,17 +50,18 @@ Prefer zero registry entries or running from a USB drive?
 Both the Setup wizard and `Uninstall.exe` support headless unattended CLI flags:
 
 ```powershell
-# Silent per-user install (no UI prompts, skips desktop shortcut)
+# Silent per-user install (skips desktop shortcut)
 .\KiloWake-Setup-v0.1.0.exe --silent --no-desktop
 
-# Silent install without launching the tray daemon immediately
+# Silent install without launching the tray daemon
 .\KiloWake-Setup-v0.1.0.exe --silent --no-launch
 
-# Silent uninstall (keeps your settings in %LocalAppData%\KiloWake)
-& "$env:LocalAppData\Programs\KiloWake\Uninstall.exe" --silent
+# Silent uninstall (preserves %LocalAppData%\KiloWake)
+$uninst = "$env:LocalAppData\Programs\KiloWake\Uninstall.exe"
+& $uninst --silent
 
-# Complete uninstall including all saved config, logs, and history
-& "$env:LocalAppData\Programs\KiloWake\Uninstall.exe" --silent --purge-data
+# Complete uninstall including saved config, logs & history
+& $uninst --silent --purge-data
 ```
 
 | Flag | Behavior |

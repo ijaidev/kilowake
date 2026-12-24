@@ -18,7 +18,7 @@ namespace KiloWake.Setup
     {
         public const string AppName = "KiloWake";
         public const string Publisher = "ijaidev";
-        public const string RepoUrl = "https://github.com/ijaidev/powerguard";
+        public const string RepoUrl = "https://github.com/ijaidev/kilowake";
         public const string UninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\KiloWake";
         public const string MonitorTaskName = "BatteryAutoSleep_Monitor";
         public const string WakeTaskName = "BatteryAutoSleep_WakeOnAC";

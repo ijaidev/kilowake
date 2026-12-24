@@ -6,9 +6,9 @@ export const SITE = {
   tagline: 'Native Windows Power & Standby Automation',
   description:
     'Lightweight native Windows power automation: low-battery Modern Standby auto-sleep, instant AC wake, zero-flash AC/DC Keep Awake with 0% battery dim, HID LampArray keyboard backlight sync, and full Windows power controls.',
-  repoUrl: 'https://github.com/ijaidev/powerguard',
-  releasesUrl: 'https://github.com/ijaidev/powerguard/releases',
-  latestReleaseUrl: 'https://github.com/ijaidev/powerguard/releases/latest',
+  repoUrl: 'https://github.com/ijaidev/kilowake',
+  releasesUrl: 'https://github.com/ijaidev/kilowake/releases',
+  latestReleaseUrl: 'https://github.com/ijaidev/kilowake/releases/latest',
   author: 'ijaidev',
 } as const;
 

@@ -12,23 +12,56 @@ KiloWake is engineered as an open-source-first Windows desktop application: **st
 
 ## 2-Process Architecture
 
-```text
-┌─────────────────────────────────────────────────────────────────────────┐
-│  KiloWake.exe  (WebView2 Liquid Glass UI — On-Demand, 0 MB when shut) │
-│  React 19 · TypeScript · Tailwind CSS v4 · Motion 15 · DWM Acrylic/Mica │
-└───────────────────────────────┬─────────────────────────────────────────┘
-                                │  Authenticated Loopback HTTP + X-PG-Token
-                                │  (ephemeral localhost port in daemon-endpoint.json)
-┌───────────────────────────────▼─────────────────────────────────────────┐
-│  KiloWake.Daemon.exe  (Headless Win32/C# — ~5 MB RAM, 0% Idle CPU)    │
-│  ├─ DaemonCore.cs        Thin message-window & HTTP API coordinator     │
-│  ├─ PowerArbitrator.cs   Deterministic P0–P6 priority & AC↔DC engine    │
-│  ├─ HardwareControl.cs   WMI brightness, idle timer, display control    │
-│  ├─ KeyboardBacklight.cs HID LampArray (0x59) + pluggable OEM providers │
-│  ├─ PowerEngine.cs       PowrProf, IOCTL battery, PowerCreateRequest    │
-│  └─ TrayMenu.cs          Native Windows 11 DWM Liquid Glass tray menu   │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+<div class="not-prose my-8 space-y-4">
+  <div class="glass-surface rounded-2xl p-6">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span class="font-mono text-sm font-semibold text-zinc-100">KiloWake.exe</span>
+      <span class="rounded-full border border-sky-400/25 bg-sky-400/10 px-2.5 py-0.5 font-mono text-[11px] text-sky-300">On-Demand · 0 MB When Closed</span>
+    </div>
+    <p class="mt-2 text-xs leading-relaxed text-zinc-400">
+      Frameless Windows 11 DWM Acrylic / Mica / Solid WebView2 host rendering React 19, TypeScript, Tailwind CSS v4, and Motion 15. Exits completely when closed.
+    </p>
+  </div>
+
+  <div class="flex items-center justify-center gap-3 font-mono text-[11px] text-zinc-500">
+    <span class="h-px w-10 bg-white/10"></span>
+    <span>↕ Authenticated Loopback HTTP + X-PG-Token (daemon-endpoint.json)</span>
+    <span class="h-px w-10 bg-white/10"></span>
+  </div>
+
+  <div class="glass-surface rounded-2xl p-6">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span class="font-mono text-sm font-semibold text-zinc-100">KiloWake.Daemon.exe</span>
+      <span class="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 font-mono text-[11px] text-emerald-300">Always-On · ~5 MB RAM · 0% Idle CPU</span>
+    </div>
+    <div class="mt-4 grid gap-2.5 sm:grid-cols-2 text-xs">
+      <div class="rounded-xl border border-white/[0.06] bg-black/30 px-3.5 py-2.5">
+        <span class="font-mono text-zinc-200">DaemonCore.cs</span>
+        <p class="mt-0.5 text-zinc-500">Message window &amp; local HTTP API</p>
+      </div>
+      <div class="rounded-xl border border-white/[0.06] bg-black/30 px-3.5 py-2.5">
+        <span class="font-mono text-zinc-200">PowerArbitrator.cs</span>
+        <p class="mt-0.5 text-zinc-500">Deterministic P0–P6 &amp; AC↔DC engine</p>
+      </div>
+      <div class="rounded-xl border border-white/[0.06] bg-black/30 px-3.5 py-2.5">
+        <span class="font-mono text-zinc-200">HardwareControl.cs</span>
+        <p class="mt-0.5 text-zinc-500">WMI brightness, idle &amp; display off</p>
+      </div>
+      <div class="rounded-xl border border-white/[0.06] bg-black/30 px-3.5 py-2.5">
+        <span class="font-mono text-zinc-200">KeyboardBacklight.cs</span>
+        <p class="mt-0.5 text-zinc-500">HID LampArray (0x59) + OEM providers</p>
+      </div>
+      <div class="rounded-xl border border-white/[0.06] bg-black/30 px-3.5 py-2.5">
+        <span class="font-mono text-zinc-200">PowerEngine.cs</span>
+        <p class="mt-0.5 text-zinc-500">PowrProf, IOCTL battery &amp; PowerRequest</p>
+      </div>
+      <div class="rounded-xl border border-white/[0.06] bg-black/30 px-3.5 py-2.5">
+        <span class="font-mono text-zinc-200">TrayMenu.cs</span>
+        <p class="mt-0.5 text-zinc-500">Windows 11 DWM Liquid Glass tray menu</p>
+      </div>
+    </div>
+  </div>
+</div>
 
 ## Explicit `P0–P6` Priority Ladder (`PowerArbitrator.cs`)
 
@@ -63,7 +96,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -SkipUiBuild
 
 ## Automated Changelog-Driven Releases
 
-Releases in `ijaidev/powerguard` are driven automatically from `CHANGELOG.md`:
+Releases in `ijaidev/kilowake` are driven automatically from `CHANGELOG.md`:
 
 1. Stage upcoming work under `## [Unreleased]`. Pushing changes under `[Unreleased]` cleanly skips releasing.
 2. Promote changes to a new SemVer heading (or run `.\scripts\release.ps1 -PromoteVersion 0.2.0`) and push to `main`.
@@ -76,4 +109,4 @@ Contributions are welcome — especially:
 - Documentation improvements & guides inside `site/src/content/docs/`
 - Windows 10/11 Modern Standby edge-case diagnostics and test reports
 
-Browse the repository or open a pull request at [github.com/ijaidev/powerguard](https://github.com/ijaidev/powerguard).
+Browse the repository or open a pull request at [github.com/ijaidev/kilowake](https://github.com/ijaidev/kilowake).
