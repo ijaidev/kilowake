@@ -7,7 +7,17 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   site: process.env.SITE_URL || 'https://kilowake.jaidev.me',
   output: 'static',
-  integrations: [mdx(), react(), sitemap()],
+  integrations: [
+    mdx(),
+    react(),
+    sitemap({
+      filter: (page) =>
+        !page.endsWith('/404/') &&
+        !page.endsWith('/404.html') &&
+        page !== 'https://kilowake.jaidev.me/docs/' &&
+        page !== 'https://kilowake.jaidev.me/docs',
+    }),
+  ],
   markdown: {
     shikiConfig: {
       theme: 'github-dark-default',

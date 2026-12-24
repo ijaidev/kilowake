@@ -27,12 +27,50 @@ const currentIdx = allDocs.findIndex((d) => d.id === entry.id);
 const prevDoc = currentIdx > 0 ? allDocs[currentIdx - 1] : null;
 const nextDoc = currentIdx >= 0 && currentIdx < allDocs.length - 1 ? allDocs[currentIdx + 1] : null;
 const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
+
+const docUrl = `${SITE.siteUrl}/docs/${entry.id}/`;
+const docSchemas = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: entry.data.title,
+    description: entry.data.description,
+    url: docUrl,
+    image: `${SITE.siteUrl}/og-image.png`,
+    author: {
+      '@type': 'Person',
+      name: SITE.author,
+      url: 'https://github.com/ijaidev',
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: SITE.name,
+      url: `${SITE.siteUrl}/`,
+    },
+    isPartOf: {
+      '@type': 'WebSite',
+      name: `${SITE.name} Documentation`,
+      url: `${SITE.siteUrl}/`,
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.siteUrl}/` },
+      { '@type': 'ListItem', position: 2, name: 'Docs', item: `${SITE.siteUrl}/docs/getting-started/` },
+      { '@type': 'ListItem', position: 3, name: entry.data.title, item: docUrl },
+    ],
+  },
+];
 ---
 
 <BaseLayout
   title={`${entry.data.title} — ${SITE.name} Docs`}
   description={entry.data.description}
+  ogType="article"
   indexable={false}
+  jsonLd={docSchemas}
 >
   <div class="mx-auto max-w-7xl px-6 sm:px-8">
     <!-- Mobile docs menu -->

@@ -9,13 +9,23 @@ import { SITE, loadChangelog } from '../lib/site';
 interface Props {
   title?: string;
   description?: string;
+  keywords?: string;
+  ogType?: 'website' | 'article';
+  ogImage?: string;
+  noindex?: boolean;
   indexable?: boolean;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
 
 const {
   title = `${SITE.name} — ${SITE.tagline}`,
   description = SITE.description,
+  keywords = 'KiloWake, Windows 11 auto sleep low battery, wake on AC Windows, Modern Standby S0, Keep Awake on battery, 0% screen dim Windows, HID LampArray keyboard backlight, Windows power management, battery health diagnostics',
+  ogType = 'website',
+  ogImage = '/og-image.png',
+  noindex = false,
   indexable = true,
+  jsonLd,
 } = Astro.props;
 
 const { latestVersion } = loadChangelog();
@@ -38,7 +48,15 @@ const searchItems: SearchFallbackItem[] = [
   },
 ];
 
-const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://kilowake.jaidev.me');
+const siteBase = Astro.site ?? new URL(SITE.siteUrl);
+const normalizedPath =
+  Astro.url.pathname === '/' || Astro.url.pathname.endsWith('/')
+    ? Astro.url.pathname
+    : `${Astro.url.pathname}/`;
+const canonicalUrl = new URL(normalizedPath, siteBase).toString();
+const ogImageUrl = new URL(ogImage, siteBase).toString();
+const ogImageAlt = `${SITE.name} — Native Windows 11 & 10 Power & Standby Automation`;
+const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
 <!doctype html>
@@ -46,20 +64,54 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site ?? 'https://kilowake
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="canonical" href={canonicalUrl} />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#06070a" />
+    <meta name="keywords" content={keywords} />
+    <meta name="author" content={SITE.author} />
+    <meta name="application-name" content={SITE.name} />
+    <meta name="theme-color" content="#07080b" />
+    <meta
+      name="robots"
+      content={
+        noindex
+          ? 'noindex, nofollow'
+          : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+      }
+    />
 
-    <meta property="og:type" content="website" />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Open Graph -->
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:secure_url" content={ogImageUrl} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogImageAlt} />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
+
+    <!-- JSON-LD Structured Data -->
+    {schemas.map((schema) => (
+      <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+    ))}
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

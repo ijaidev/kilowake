@@ -1,0 +1,26 @@
+# KiloWake
+
+> Native Windows 11 & 10 power and Modern Standby automation suite (~5 MB idle tray RAM, 0% idle CPU, ~610 KB installer, open source).
+
+## Core Capabilities
+- **Low-Battery Auto-Sleep & Instant AC Wake:** Enters true Modern Standby (S0) at a configurable battery threshold (e.g., <= 30%) and automatically wakes via Windows Kernel-Power Event 105 when AC power returns.
+- **Manual Sleep Protection:** Ignores AC reconnect when the laptop was put to sleep manually (Start Menu, lid close, power button, or Sleep Now).
+- **Keep Awake on AC & Battery (0% Dim Safe):** Holds temporary kernel `PowerCreateRequest` handles without editing saved Windows power plans; on battery in Background mode, defeats Modern Standby forced sleep by dimming WMI screen brightness to 0% after Windows' On Battery Display Off timeout, with zero-flash AC/DC handoff.
+- **Auto-Off Keyboard Backlight:** Uses standard Windows 11 HID LampArray (Usage Page 0x59) first, with pluggable OEM ACPI fallback (`IKeyboardBacklightProvider`).
+- **Windows Power Controls & Battery Diagnostics:** Unified control for Windows 11 Power Modes (`PowerGetActualOverlayScheme`), lid/button actions, timeouts, wake password lock, ACPI wear/voltage telemetry, HTML battery reports, and outage history sparklines.
+
+## Links
+- Website: https://kilowake.jaidev.me/
+- GitHub Repository: https://github.com/ijaidev/kilowake
+- Releases: https://github.com/ijaidev/kilowake/releases
+- Changelog: https://kilowake.jaidev.me/changelog/
+
+## Documentation
+- [Getting Started & Installation](https://kilowake.jaidev.me/docs/getting-started/)
+- [Auto-Sleep & Seamless AC Wake](https://kilowake.jaidev.me/docs/auto-sleep-wake/)
+- [Keep Awake (AC, Battery & 0% Dim)](https://kilowake.jaidev.me/docs/keep-awake/)
+- [Auto-Off Keyboard Backlight](https://kilowake.jaidev.me/docs/keyboard-backlight/)
+- [Windows Power Controls & Modes](https://kilowake.jaidev.me/docs/power-controls/)
+- [Battery Health, Diagnostics & History](https://kilowake.jaidev.me/docs/battery-health/)
+- [Liquid Glass System Tray](https://kilowake.jaidev.me/docs/system-tray/)
+- [Architecture, Priority Engine & Contributing](https://kilowake.jaidev.me/docs/architecture/)

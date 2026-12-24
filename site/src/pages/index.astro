@@ -18,6 +18,43 @@ import trayShot from '../assets/screenshots/tray-menu.png';
 const { latestVersion } = loadChangelog();
 const downloadUrl = getDirectInstallerUrl(latestVersion);
 
+const homeSchemas = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: SITE.name,
+    alternateName: 'KiloWake for Windows',
+    description: SITE.description,
+    url: `${SITE.siteUrl}/`,
+    downloadUrl,
+    softwareVersion: latestVersion,
+    operatingSystem: 'Windows 11, Windows 10',
+    applicationCategory: 'UtilitiesApplication',
+    fileSize: '610 KB',
+    isAccessibleForFree: true,
+    image: `${SITE.siteUrl}/og-image.png`,
+    screenshot: `${SITE.siteUrl}/og-image.png`,
+    codeRepository: SITE.repoUrl,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+    author: {
+      '@type': 'Person',
+      name: SITE.author,
+      url: 'https://github.com/ijaidev',
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE.name,
+    url: `${SITE.siteUrl}/`,
+    description: SITE.description,
+  },
+];
+
 const [optOverview, optAuto, optPower, optHealth, optHistory, optTray] = await Promise.all([
   getImage({ src: overviewShot, format: 'webp', width: 1600, quality: 92 }),
   getImage({ src: automationShot, format: 'webp', width: 1600, quality: 92 }),
@@ -119,7 +156,7 @@ const features = [
 ];
 ---
 
-<BaseLayout>
+<BaseLayout jsonLd={homeSchemas}>
   <!-- CHAPTER 1: SCULPTURAL HERO -->
   <section class="hero-zenith relative overflow-hidden pt-20 pb-28 sm:pt-28 sm:pb-36">
     <!-- Subtle Breathing Ambient Halo -->
