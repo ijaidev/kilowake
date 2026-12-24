@@ -49,7 +49,7 @@ export default function InteractiveShowcase({ slides }: { slides: ShowcaseSlide[
             current.isCompact ? 'bg-[#0a0c11]' : 'bg-[#0a0b10]'
           }`}
         >
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={current.id}
               initial={{ opacity: 0, y: 6, scale: 0.992 }}
@@ -123,7 +123,7 @@ export default function InteractiveShowcase({ slides }: { slides: ShowcaseSlide[
         </div>
 
         <div className="min-h-[22px]">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             <motion.p
               key={current.id}
               initial={{ opacity: 0, y: 4 }}
