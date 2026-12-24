@@ -1,94 +1,60 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SITE, loadChangelog } from '../lib/site';
+import ChangelogTimeline from '../components/ChangelogTimeline';
+import { SITE, getDirectInstallerUrl, loadChangelog } from '../lib/site';
 
 const { latestVersion, releases } = loadChangelog();
-
-function renderInlineMarkdown(text: string): string {
-  const escaped = text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  return escaped
-    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-medium text-zinc-100">$1</strong>')
-    .replace(/`([^`]+)`/g, '<code class="rounded-md border border-white/[0.08] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[12px] text-zinc-200">$1</code>')
-    .replace(/\n/g, '<br />');
-}
+const downloadUrl = getDirectInstallerUrl(latestVersion);
 ---
 
 <BaseLayout
   title={`Changelog — ${SITE.name}`}
-  description="Release history and upcoming improvements for KiloWake."
+  description="Release timeline, new capabilities, and Windows installer milestones for KiloWake."
 >
   <section class="hero-zenith border-b border-white/[0.06] py-20 sm:py-28">
-    <div class="mx-auto max-w-3xl px-6 sm:px-8">
-      <p class="font-mono text-[11px] font-medium tracking-[0.14em] text-emerald-400 uppercase">
-        Latest v{latestVersion}
-      </p>
-      <h1 class="text-chrome mt-3 text-4xl font-semibold tracking-[-0.04em] sm:text-5xl" data-pagefind-meta="title">
-        Changelog
-      </h1>
-      <p class="mt-4 text-base leading-relaxed text-zinc-400">
-        Synced automatically from <code class="rounded-md border border-white/[0.08] bg-white/[0.05] px-1.5 py-0.5 font-mono text-xs text-zinc-200">CHANGELOG.md</code> on every release.
-      </p>
+    <div class="mx-auto max-w-5xl px-6 sm:px-8">
+      <div class="flex flex-col items-start justify-between gap-8 md:flex-row md:items-end">
+        <div class="max-w-xl">
+          <p class="font-mono text-[11px] font-medium tracking-[0.14em] text-emerald-400 uppercase">
+            Release Feed · v{latestVersion}
+          </p>
+          <h1
+            class="text-chrome mt-3 text-4xl font-semibold tracking-[-0.04em] sm:text-6xl"
+            data-pagefind-meta="title"
+          >
+            Changelog
+          </h1>
+          <p class="mt-4 text-base leading-relaxed text-zinc-400">
+            Every update, architectural refinement, and release — synced directly from{' '}
+            <code class="rounded-md border border-white/[0.08] bg-white/[0.05] px-1.5 py-0.5 font-mono text-xs text-zinc-200">
+              CHANGELOG.md
+            </code>.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <a
+            href={downloadUrl}
+            class="inline-flex h-10 items-center rounded-full bg-zinc-100 px-5 text-xs font-semibold text-zinc-950 transition hover:bg-white active:scale-[0.98]"
+          >
+            Download v{latestVersion}
+          </a>
+          <a
+            href={SITE.releasesUrl}
+            target="_blank"
+            rel="noreferrer"
+            class="glass-pill inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-medium text-zinc-300 transition hover:border-white/20 hover:text-white"
+          >
+            GitHub Releases →
+          </a>
+        </div>
+      </div>
     </div>
   </section>
 
   <section class="py-16 sm:py-24">
-    <div class="mx-auto max-w-3xl space-y-10 px-6 sm:px-8">
-      {releases.map((rel) => (
-        <article class="glass-surface rounded-[26px] p-7 sm:p-10">
-          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-6">
-            <div class="flex items-center gap-3">
-              <h2 class="text-2xl font-semibold tracking-[-0.025em] text-zinc-100">
-                {rel.isUnreleased ? 'Upcoming' : `v${rel.version}`}
-              </h2>
-              <span
-                class:list={[
-                  'rounded-full border px-2.5 py-0.5 font-mono text-[11px]',
-                  rel.isUnreleased
-                    ? 'border-amber-400/25 bg-amber-400/10 text-amber-300'
-                    : 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300',
-                ]}
-              >
-                {rel.isUnreleased ? 'Unreleased' : 'Released'}
-              </span>
-            </div>
-
-            <div class="flex items-center gap-4">
-              {rel.date && <span class="font-mono text-xs text-zinc-500">{rel.date}</span>}
-              {!rel.isUnreleased && (
-                <a
-                  href={`${SITE.releasesUrl}/tag/v${rel.version}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  class="text-xs font-medium text-zinc-400 transition hover:text-white"
-                >
-                  Release →
-                </a>
-              )}
-            </div>
-          </div>
-
-          <div class="mt-8 space-y-8">
-            {rel.groups.map((grp) => (
-              <div>
-                <h3 class="font-mono text-[11px] font-medium tracking-[0.12em] text-zinc-500 uppercase">
-                  {grp.heading}
-                </h3>
-                <ul class="mt-4 space-y-4">
-                  {grp.items.map((item) => (
-                    <li class="flex gap-3.5 text-sm leading-relaxed text-zinc-400">
-                      <span class="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-600"></span>
-                      <span set:html={renderInlineMarkdown(item)} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </article>
-      ))}
+    <div class="mx-auto max-w-5xl px-6 sm:px-8">
+      <ChangelogTimeline client:load releases={releases} releasesUrl={SITE.releasesUrl} />
     </div>
   </section>
 </BaseLayout>

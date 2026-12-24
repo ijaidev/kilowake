@@ -59,7 +59,6 @@ namespace KiloWake.Daemon
                 string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 string dir = Path.Combine(localAppData, "KiloWake");
                 try { Directory.CreateDirectory(dir); } catch { }
-                MigrateLegacyData(Path.Combine(localAppData, "PowerGuard"), dir);
                 MigrateLegacyData(BaseDir, dir);
                 _resolvedDataDir = dir;
                 return _resolvedDataDir;
