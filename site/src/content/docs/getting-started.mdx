@@ -51,10 +51,10 @@ Both the Setup wizard and `Uninstall.exe` support headless unattended CLI flags:
 
 ```powershell
 # Silent per-user install (skips desktop shortcut)
-.\KiloWake-Setup-v0.1.0.exe --silent --no-desktop
+.\KiloWake-Setup-vX.Y.Z.exe --silent --no-desktop
 
 # Silent install without launching the tray daemon
-.\KiloWake-Setup-v0.1.0.exe --silent --no-launch
+.\KiloWake-Setup-vX.Y.Z.exe --silent --no-launch
 
 # Silent uninstall (preserves %LocalAppData%\KiloWake)
 $uninst = "$env:LocalAppData\Programs\KiloWake\Uninstall.exe"
