@@ -125,12 +125,14 @@ namespace PowerGuard.Daemon
         private readonly TrayHeaderState _headerState = new TrayHeaderState();
         private readonly ToolStripMenuItem _headerItem;
         private readonly int _pad;
+        private readonly int _subPad;
         private readonly int _menuWidth;
         private readonly int _headerHeight;
 
         public GlassTrayMenu()
         {
             _pad = ScalePx(8);
+            _subPad = ScalePx(7);
             _menuWidth = ScalePx(256);
             _headerHeight = ScalePx(60);
 
@@ -143,7 +145,7 @@ namespace PowerGuard.Daemon
             ForeColor = Color.FromArgb(236, 236, 240);
             Padding = new Padding(0, 0, 0, _pad);
             Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-            Renderer = new GlassMenuRenderer(_pad, _headerHeight, _headerState);
+            Renderer = new GlassMenuRenderer(_pad, _subPad, _headerHeight, _headerState);
 
             // Native non-interactive header item rendered seamlessly directly onto the ToolStrip surface
             _headerItem = new ToolStripMenuItem(string.Empty);
@@ -197,16 +199,17 @@ namespace PowerGuard.Daemon
             ToolStripDropDownMenu sub = parent.DropDown as ToolStripDropDownMenu;
             if (sub != null)
             {
-                int subPad = ScalePx(7);
+                int subPad = _subPad;
                 int subWidth = ScalePx(168);
                 sub.ShowImageMargin = false;
                 sub.ShowCheckMargin = false;
+                sub.DropShadowEnabled = true;
                 sub.AutoSize = false;
                 sub.LayoutStyle = ToolStripLayoutStyle.VerticalStackWithOverflow;
                 sub.BackColor = Color.FromArgb(14, 16, 22);
                 sub.ForeColor = Color.FromArgb(236, 236, 240);
+                sub.Font = Font;
                 sub.Padding = new Padding(0, subPad, 0, subPad);
-                sub.Renderer = new GlassMenuRenderer(subPad, 0, null);
                 sub.HandleCreated += delegate { ApplyWin11WindowChrome(sub.Handle); };
                 sub.Opening += delegate
                 {
@@ -303,15 +306,22 @@ namespace PowerGuard.Daemon
     internal sealed class GlassMenuRenderer : ToolStripProfessionalRenderer
     {
         private readonly int _pad;
+        private readonly int _subPad;
         private readonly int _headerHeight;
         private readonly TrayHeaderState _headerState;
 
-        public GlassMenuRenderer(int pad, int headerHeight, TrayHeaderState headerState)
+        public GlassMenuRenderer(int pad, int subPad, int headerHeight, TrayHeaderState headerState)
             : base(new GlassColorTable())
         {
             _pad = pad;
+            _subPad = subPad;
             _headerHeight = headerHeight;
             _headerState = headerState;
+        }
+
+        private int GetPad(ToolStrip ts)
+        {
+            return (ts is GlassTrayMenu) ? _pad : _subPad;
         }
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
@@ -326,8 +336,9 @@ namespace PowerGuard.Daemon
                 g.FillRectangle(bg, e.AffectedBounds);
             }
 
-            // Seamless full-bleed top header band painted directly from x=0..Width, y=0.._headerHeight
-            if (_headerHeight > 0 && _headerState != null)
+            // Seamless full-bleed top header band ONLY on the root GlassTrayMenu (never on child submenus,
+            // since WinForms routes child ToolStripDropDownMenu rendering through the parent's Renderer).
+            if (e.ToolStrip is GlassTrayMenu && _headerHeight > 0 && _headerState != null)
             {
                 int w = e.ToolStrip.Width;
                 int h = _headerHeight;
@@ -405,6 +416,11 @@ namespace PowerGuard.Daemon
             }
         }
 
+        protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
+        {
+            // No image margin strip on dark glass menus or submenus
+        }
+
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
             // DWM draws the crisp rounded Windows 11 window border
@@ -412,10 +428,11 @@ namespace PowerGuard.Daemon
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
+            int pad = GetPad(e.ToolStrip);
             int y = e.Item.Height / 2;
             using (Pen p = new Pen(Color.FromArgb(24, 255, 255, 255), 1f))
             {
-                e.Graphics.DrawLine(p, _pad, y, e.Item.Width - _pad, y);
+                e.Graphics.DrawLine(p, pad, y, e.Item.Width - pad, y);
             }
         }
 
@@ -425,11 +442,12 @@ namespace PowerGuard.Daemon
             if (meta != null && meta.IsHeader) return;
             if (!e.Item.Selected || !e.Item.Enabled) return;
 
+            int pad = GetPad(e.ToolStrip);
             bool danger = meta != null && meta.IsDanger;
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            Rectangle r = new Rectangle(_pad, 0, e.Item.Width - _pad * 2 - 1, e.Item.Height - 1);
+            Rectangle r = new Rectangle(pad, 0, e.Item.Width - pad * 2 - 1, e.Item.Height - 1);
             using (GraphicsPath pill = RoundedRect(r, GlassTrayMenu.ScalePx(7)))
             using (SolidBrush fill = new SolidBrush(danger ? Color.FromArgb(46, 244, 63, 94) : Color.FromArgb(24, 255, 255, 255)))
             using (Pen border = new Pen(danger ? Color.FromArgb(95, 244, 63, 94) : Color.FromArgb(34, 255, 255, 255), 1f))
@@ -444,6 +462,7 @@ namespace PowerGuard.Daemon
             GlassItemMeta meta = e.Item.Tag as GlassItemMeta;
             if (meta != null && meta.IsHeader) return;
 
+            int pad = GetPad(e.ToolStrip);
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
@@ -459,7 +478,7 @@ namespace PowerGuard.Daemon
                     ? (e.Item.Selected ? Color.FromArgb(255, 190, 200) : Color.FromArgb(244, 150, 165))
                     : (e.Item.Selected ? Color.White : e.Item.ForeColor));
 
-            int iconX = _pad + GlassTrayMenu.ScalePx(11);
+            int iconX = pad + GlassTrayMenu.ScalePx(11);
             int iconSz = GlassTrayMenu.ScalePx(13);
             int iconY = (e.Item.Height - iconSz) / 2;
 
@@ -469,8 +488,8 @@ namespace PowerGuard.Daemon
                 DrawGlyph(g, iconKind, iconX, iconY, iconSz, iconCol);
             }
 
-            int textX = string.IsNullOrEmpty(iconKind) ? (_pad + GlassTrayMenu.ScalePx(11)) : (iconX + iconSz + GlassTrayMenu.ScalePx(10));
-            int rightReserve = _pad + (hasSub ? GlassTrayMenu.ScalePx(24) : GlassTrayMenu.ScalePx(10));
+            int textX = string.IsNullOrEmpty(iconKind) ? (pad + GlassTrayMenu.ScalePx(11)) : (iconX + iconSz + GlassTrayMenu.ScalePx(10));
+            int rightReserve = pad + (hasSub ? GlassTrayMenu.ScalePx(24) : GlassTrayMenu.ScalePx(10));
             Rectangle textRect = new Rectangle(textX, 0, Math.Max(40, e.Item.Width - textX - rightReserve), e.Item.Height);
             using (SolidBrush tb = new SolidBrush(fg))
             using (StringFormat sf = new StringFormat { LineAlignment = StringAlignment.Center, Alignment = StringAlignment.Near, FormatFlags = StringFormatFlags.NoWrap })
@@ -481,7 +500,7 @@ namespace PowerGuard.Daemon
             // Crisp right-aligned submenu chevron inside the symmetrical row
             if (hasSub)
             {
-                int cx = e.Item.Width - _pad - GlassTrayMenu.ScalePx(13);
+                int cx = e.Item.Width - pad - GlassTrayMenu.ScalePx(13);
                 int cy = e.Item.Height / 2;
                 int d = GlassTrayMenu.ScalePx(3);
                 using (Pen ap = new Pen(e.Item.Selected ? Color.White : Color.FromArgb(148, 152, 166), 1.5f))
