@@ -11,6 +11,7 @@ export default defineConfig({
     mdx(),
     react(),
     sitemap({
+      lastmod: new Date(),
       filter: (page) =>
         !page.endsWith('/404/') &&
         !page.endsWith('/404.html') &&

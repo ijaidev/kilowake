@@ -21,11 +21,35 @@ const downloadUrl = getDirectInstallerUrl(latestVersion);
 const homeSchemas = [
   {
     '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${SITE.siteUrl}/#website`,
+    name: SITE.name,
+    alternateName: ['KiloWake for Windows', 'kilowake.jaidev.me'],
+    url: `${SITE.siteUrl}/`,
+    description: SITE.description,
+    inLanguage: 'en-US',
+    publisher: {
+      '@type': 'Organization',
+      '@id': `${SITE.siteUrl}/#organization`,
+      name: SITE.name,
+      url: `${SITE.siteUrl}/`,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${SITE.siteUrl}/icon-512.png`,
+        width: 512,
+        height: 512,
+      },
+    },
+  },
+  {
+    '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     name: SITE.name,
     alternateName: 'KiloWake for Windows',
     description: SITE.description,
     url: `${SITE.siteUrl}/`,
+    mainEntityOfPage: { '@id': `${SITE.siteUrl}/#website` },
+    publisher: { '@id': `${SITE.siteUrl}/#organization` },
     downloadUrl,
     softwareVersion: latestVersion,
     operatingSystem: 'Windows 11, Windows 10',
@@ -45,13 +69,6 @@ const homeSchemas = [
       name: SITE.author,
       url: 'https://github.com/ijaidev',
     },
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: SITE.name,
-    url: `${SITE.siteUrl}/`,
-    description: SITE.description,
   },
 ];
 
