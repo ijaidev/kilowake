@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-25
+
+### Fixed
+- **Preserved Auto-Sleep Marker Across Dark Modern Standby Maintenance Wakes:** Fixed a bug where silent Windows Modern Standby maintenance wakes on battery (such as `Austerity Battery Drain Budget Exceeded`, NIC compliance, or background timer wakes while the display stays OFF with zero user input) triggered `PBT_APMRESUMEAUTOMATIC` and caused KiloWake to prematurely record a false manual resume and delete `last-auto-sleep.txt` — preventing automatic wake when AC power later returned.
+- **AC/DC Display Burst Survival & Dual-Redundant Auto-Wake:** Added kernel `SetThreadExecutionState(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)` user-present signaling, extended `WakeOnAC` display hold past Windows' 5-second `AC/DC Display Burst` window (`6.5s` minimum with mid-burst re-pulse), added a `10s` AC wake-stabilization hold in `PowerArbitrator` plus a `4s` built-in daemon fallback wake (backed by cross-process mutex-protected `TryConsumeSleepMarker`) so AC recovery succeeds even if the Windows Task Scheduler trigger is delayed or disabled.
+- **Cleaner Resume & Suspend Diagnostics:** Deduplicated paired `PBT_APMRESUMEAUTOMATIC` / `PBT_APMRESUMESUSPEND` broadcasts in `kilowake.log` and added explicit logging when `PBT_APMSUSPEND` releases a held Keep Awake request.
+
 ## [0.2.1] - 2026-12-24
 
 ### Fixed

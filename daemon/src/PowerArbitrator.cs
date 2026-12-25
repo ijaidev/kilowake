@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
 
 namespace KiloWake.Daemon
 {
@@ -49,6 +51,11 @@ namespace KiloWake.Daemon
         private int _testSleepCountdown = -1;
         private DateTime _cooldownUntil = DateTime.MinValue;
         private DateTime _snoozeUntil = DateTime.MinValue;
+        private DateTime _acWakeStabilizeUntil = DateTime.MinValue;
+        private DateTime _acWakeFallbackAt = DateTime.MinValue;
+        private DateTime _lastKernelResumeAt = DateTime.MinValue;
+        private bool _lastKernelResumeOnAc;
+        private DateTime _lastDarkWakeLogAt = DateTime.MinValue;
 
         // Observable status & history
         private string _statusText = "Monitoring";
@@ -91,6 +98,7 @@ namespace KiloWake.Daemon
                         || (_testSleepCountdown > 0)
                         || (DateTime.Now < _cooldownUntil)
                         || (DateTime.Now < _snoozeUntil)
+                        || (DateTime.Now < _acWakeStabilizeUntil)
                         || _inAutoModernStandby;
                 }
             }
@@ -218,6 +226,8 @@ namespace KiloWake.Daemon
                 _keepAwakeAppliedMode = string.Empty;
                 _inAutoModernStandby = false;
                 _dcDimEligible = false;
+                _acWakeStabilizeUntil = DateTime.MinValue;
+                _acWakeFallbackAt = DateTime.MinValue;
             }
             PowerEngine.TriggerSleep(_getHwnd(), snap.Percent, false);
             _syncTimers();
@@ -236,11 +246,17 @@ namespace KiloWake.Daemon
             lock (_lock)
             {
                 RestoreBrightnessLocked("SystemSuspend");
-                if (!_inAutoModernStandby)
+                bool inProtectedAutoWake = _inAutoModernStandby || (DateTime.Now < _acWakeStabilizeUntil);
+                if (!inProtectedAutoWake)
                 {
                     // P1: Manual sleep clears stale auto-sleep marker and releases KeepAwake
                     SleepSessionStore.ClearSleepMarker();
+                    bool wasHeld = _keepAwakeActive;
                     ReleasePowerRequestLocked();
+                    if (wasHeld)
+                    {
+                        AppLogger.Log("Power", "System suspending (PBT_APMSUSPEND) — released KeepAwake.", _config.EnableLogging);
+                    }
                 }
             }
             _syncTimers();
@@ -297,24 +313,71 @@ namespace KiloWake.Daemon
         public void OnSystemResumed(string source)
         {
             BatteryTelemetry after = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+            bool signalAcWakePulse = false;
             lock (_lock)
             {
+                DateTime now = DateTime.Now;
+                bool isKernelSource = (source == "KernelResume");
+                bool isDarkKernelWake = isKernelSource
+                    && (_displayState == 0)
+                    && (HardwareControl.GetLastInputTick() == _sleepStartInputTick);
+
+                // Modern Standby routinely performs dark maintenance wakes (e.g., Austerity Battery Drain Budget,
+                // Windows Update, NIC compliance) while display stays OFF with zero user input.
+                // NEVER treat a dark battery wake as a user resume and NEVER delete last-auto-sleep.txt!
+                if (isDarkKernelWake && !after.IsOnAC)
+                {
+                    if (_inAutoModernStandby && (now - _lastDarkWakeLogAt).TotalSeconds >= 2.0)
+                    {
+                        _lastDarkWakeLogAt = now;
+                        AppLogger.Log("Monitor", string.Format("Ignored dark Modern Standby maintenance wake during Auto-Sleep (Battery={0}%, marker preserved).", after.Percent), _config.EnableLogging);
+                    }
+                    return;
+                }
+
+                // Deduplicate paired PBT_APMRESUMEAUTOMATIC + PBT_APMRESUMESUSPEND broadcasts
+                if (isKernelSource && (now - _lastKernelResumeAt).TotalSeconds < 1.5 && after.IsOnAC == _lastKernelResumeOnAc)
+                {
+                    return;
+                }
+                if (isKernelSource)
+                {
+                    _lastKernelResumeAt = now;
+                    _lastKernelResumeOnAc = after.IsOnAC;
+                }
+
                 bool wasAuto = _inAutoModernStandby;
+                bool acReturningFromAuto = after.IsOnAC && _config.AutoWakeEnabled && (wasAuto || SleepSessionStore.HasSleepMarker());
                 _inAutoModernStandby = false;
-                _cooldownUntil = DateTime.Now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
+                _cooldownUntil = now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
 
                 if (_displayState != 0)
                 {
                     RestoreHardwareLocked("SystemResume", false);
                 }
 
-                DateTime st; int sp;
-                if (wasAuto && !after.IsOnAC && SleepSessionStore.TryReadSleepMarker(out st, out sp))
+                if (acReturningFromAuto)
                 {
-                    SleepSessionStore.RecordCompletedSession(st, sp >= 0 ? sp : after.Percent, DateTime.Now, after.Percent, false);
-                    SleepSessionStore.ClearSleepMarker();
+                    // Keep last-auto-sleep.txt intact for WakeOnAC task, stabilize past Windows' 5s AC/DC Display Burst,
+                    // and arm a 4s built-in fallback in case the Task Scheduler WakeOnAC task is delayed or disabled.
+                    ArmAcWakeStabilizationLocked(now);
+                    signalAcWakePulse = true;
                 }
+                else if (wasAuto && !after.IsOnAC)
+                {
+                    DateTime st; int sp;
+                    if (SleepSessionStore.TryConsumeSleepMarker(out st, out sp))
+                    {
+                        SleepSessionStore.RecordCompletedSession(st, sp >= 0 ? sp : after.Percent, now, after.Percent, false);
+                    }
+                }
+
                 AppLogger.Log("Monitor", string.Format("Resumed ({0}) — IsOnAC={1}, Battery={2}%.", source, after.IsOnAC, after.Percent), _config.EnableLogging);
+            }
+
+            if (signalAcWakePulse)
+            {
+                HardwareControl.SignalUserPresent();
             }
             Evaluate(true);
         }
@@ -324,14 +387,63 @@ namespace KiloWake.Daemon
         public void OnCountdownTick()
         {
             bool runTestSleep = false;
+            bool runAcWakeFallback = false;
+            DateTime fallbackSleepTime = DateTime.Now;
+            int fallbackSleepPct = -1;
+            string postWakeCmd = string.Empty;
+            bool logEnabled = false;
+
             lock (_lock)
             {
+                logEnabled = _config.EnableLogging;
                 if (_testSleepCountdown > 0)
                 {
                     _testSleepCountdown--;
                     if (_testSleepCountdown > 0) return;
                     _testSleepCountdown = -1;
                     runTestSleep = true;
+                }
+                else if (_acWakeFallbackAt != DateTime.MinValue && DateTime.Now >= _acWakeFallbackAt)
+                {
+                    _acWakeFallbackAt = DateTime.MinValue;
+                    if (_config.AutoWakeEnabled)
+                    {
+                        BatteryTelemetry check = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                        if (check.IsOnAC && SleepSessionStore.TryConsumeSleepMarker(out fallbackSleepTime, out fallbackSleepPct))
+                        {
+                            runAcWakeFallback = true;
+                            postWakeCmd = _config.PostWakeCommand ?? string.Empty;
+                        }
+                    }
+                }
+            }
+
+            if (runAcWakeFallback)
+            {
+                BatteryTelemetry snap = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                AppLogger.Log("WakeOnAC", string.Format("Scheduled WakeOnAC did not consume marker within 4s — executing built-in AC wake fallback (Battery={0}%).", snap.Percent), logEnabled);
+                HardwareControl.WakeSystemAndDisplay();
+                DateTime now = DateTime.Now;
+                int recPct = (fallbackSleepPct >= 0) ? fallbackSleepPct : snap.Percent;
+                SleepSessionStore.RecordCompletedSession(fallbackSleepTime, recPct, now, snap.Percent, true);
+                AppLogger.Log("Outage", string.Format("Recovered from {0} outage ({1}% -> {2}%).",
+                    SleepSessionStore.FormatDuration((now - fallbackSleepTime).TotalSeconds), recPct, snap.Percent), logEnabled);
+
+                if (!string.IsNullOrWhiteSpace(postWakeCmd))
+                {
+                    string cmdCopy = postWakeCmd;
+                    bool logCopy = logEnabled;
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        double netSecs = PowerEngine.WaitForNetworkReady(6);
+                        if (netSecs >= 0) AppLogger.Log("WakeOnAC", string.Format("Network ready in {0:0.0}s.", netSecs), logCopy);
+                        try
+                        {
+                            AppLogger.Log("WakeOnAC", "Running PostWakeCommand: " + cmdCopy, logCopy);
+                            Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = "/c " + cmdCopy, UseShellExecute = false, CreateNoWindow = true });
+                        }
+                        catch (Exception ex) { AppLogger.Log("WakeOnAC", "PostWakeCommand failed: " + ex.Message, logCopy); }
+                    });
                 }
             }
 
@@ -418,22 +530,43 @@ namespace KiloWake.Daemon
             int notifyPct = 0, notifyGrace = 0;
             bool triggerAutoSleepNow = false;
             bool wakeDisplayForAcToDcTakeover = false;
+            bool signalAcWakePulse = false;
             bool userWokeFromAutoStandby = false;
 
             lock (_lock)
             {
                 RecordHistorySampleLocked(snap);
 
+                DateTime now = DateTime.Now;
                 int pct = snap.HasBattery ? snap.Percent : 100;
                 _lastBatteryPct = pct;
-                bool isSnoozed = (DateTime.Now < _snoozeUntil);
-                bool inCooldown = (DateTime.Now < _cooldownUntil);
+                bool isSnoozed = (now < _snoozeUntil);
+                bool inCooldown = (now < _cooldownUntil);
 
                 bool powerSourceChanged = _hasEvaluatedOnce && (snap.IsOnAC != _lastKnownOnAc);
                 bool transitionedAcToDc = powerSourceChanged && !snap.IsOnAC;
                 bool transitionedDcToAc = powerSourceChanged && snap.IsOnAC;
                 _lastKnownOnAc = snap.IsOnAC;
                 _hasEvaluatedOnce = true;
+
+                // Cancel AC wake stabilization immediately if power drops back to battery
+                if (!snap.IsOnAC)
+                {
+                    _acWakeStabilizeUntil = DateTime.MinValue;
+                    _acWakeFallbackAt = DateTime.MinValue;
+                }
+                else if (_config.AutoWakeEnabled && (_inAutoModernStandby || SleepSessionStore.HasSleepMarker()))
+                {
+                    // AC returned via GUID_ACDC_POWER_SOURCE before or alongside KernelResume
+                    _inAutoModernStandby = false;
+                    if (now >= _acWakeStabilizeUntil)
+                    {
+                        ArmAcWakeStabilizationLocked(now);
+                        signalAcWakePulse = true;
+                    }
+                }
+
+                bool inAcWakeStabilize = snap.IsOnAC && (now < _acWakeStabilizeUntil);
 
                 // ---- P0: Hardware Critical Safety Floor ----
                 int critFloor = Math.Max(15, (ws != null ? ws.CriticalBatteryPercentDc : 15) + 3);
@@ -449,12 +582,12 @@ namespace KiloWake.Daemon
                     && (pct <= _config.BatteryThresholdPercent);
 
                 // ---- P1: Manual Sleep Detection ----
-                bool sleepingManually = (_displayState == 0) && !_inAutoModernStandby && !_keepAwakeActive;
+                bool sleepingManually = (_displayState == 0) && !_inAutoModernStandby && !_keepAwakeActive && !inAcWakeStabilize;
                 bool suppressAcForManualSleep = snap.IsOnAC && sleepingManually && _config.OnlyWakeIfSleptByScript;
                 bool suppressDcForManualSleep = snap.IsUnplugged && sleepingManually;
 
                 // ---- P4 & P5: AC vs DC Keep-Awake Arbitration ----
-                bool keepOnAc = snap.IsOnAC && _config.KeepAwakeOnAC && !suppressAcForManualSleep;
+                bool keepOnAc = inAcWakeStabilize || (snap.IsOnAC && _config.KeepAwakeOnAC && !suppressAcForManualSleep);
                 bool keepOnDc = snap.IsUnplugged
                     && _config.KeepAwakeOnAC
                     && _config.KeepAwakeOnBattery
@@ -470,7 +603,7 @@ namespace KiloWake.Daemon
                 bool wasScreenOffAcBg = (_displayState == 0) && _keepAwakeActive && (_keepAwakeAppliedMode == "Execution");
 
                 _dcDimEligible = wantDcDim;
-                string effectiveReqMode = wantDcDim ? "Display (Dim)" : _config.KeepAwakeMode;
+                string effectiveReqMode = inAcWakeStabilize ? "Display" : (wantDcDim ? "Display (Dim)" : _config.KeepAwakeMode);
                 int acDisplayOffSec = (ws != null) ? ws.DisplayTimeoutAcSec : 0;
                 bool acWantsScreenOffBg = keepOnAc && (_config.KeepAwakeMode == "Execution") && (acDisplayOffSec > 0);
 
@@ -567,9 +700,11 @@ namespace KiloWake.Daemon
                         _graceCountdown = -1;
                         AppLogger.Log("Monitor", "AC reconnected during grace — sleep cancelled.", _config.EnableLogging);
                     }
-                    _statusText = shouldKeep
-                        ? (_config.KeepAwakeMode == "Execution" ? "Background Active" : "Keeping Awake")
-                        : "Monitoring";
+                    _statusText = inAcWakeStabilize
+                        ? "Waking on AC..."
+                        : (shouldKeep
+                            ? (_config.KeepAwakeMode == "Execution" ? "Background Active" : "Keeping Awake")
+                            : "Monitoring");
                     _statusTone = shouldKeep ? "green" : "cyan";
                 }
                 else if (_inAutoModernStandby)
@@ -641,6 +776,10 @@ namespace KiloWake.Daemon
             {
                 OnSystemResumed("UserInput");
                 return;
+            }
+            if (signalAcWakePulse)
+            {
+                HardwareControl.SignalUserPresent();
             }
             if (wakeDisplayForAcToDcTakeover)
             {
@@ -761,6 +900,16 @@ namespace KiloWake.Daemon
             {
                 RestoreKeyboardBacklightLocked(reason);
             }
+        }
+
+        private void ArmAcWakeStabilizationLocked(DateTime now)
+        {
+            _acWakeStabilizeUntil = now.AddSeconds(10);
+            if (_acWakeFallbackAt == DateTime.MinValue)
+            {
+                _acWakeFallbackAt = now.AddSeconds(4);
+            }
+            AppLogger.Log("Monitor", "AC restored during Auto-Sleep — stabilizing Display wake (10s) and awaiting WakeOnAC handoff.", _config.EnableLogging);
         }
 
         private void ReleasePowerRequestLocked()

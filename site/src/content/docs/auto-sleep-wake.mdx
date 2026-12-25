@@ -34,8 +34,8 @@ When wall power cuts out, you want your laptop to keep running until a safe batt
 
 When wall power returns, Windows emits **Kernel-Power Event 105** (`Power Source Change`). KiloWake registers a native Windows Scheduled Task (`BatteryAutoSleep_WakeOnAC`) configured with `WakeToRun = true`:
 
-- **Instant Resume:** Wakes the laptop directly from Modern Standby (S0) as soon as AC attaches.
-- **Non-Coalescing Display Wake:** Sends a real hardware input pulse (`SendInput`) so the display and foreground apps return to active state reliably.
+- **Instant Resume & Burst Survival:** Wakes the laptop directly from Modern Standby (S0) as soon as AC attaches, holding a `DisplayRequired` + `SetThreadExecutionState` stabilization window past Windows' 5-second `AC/DC Display Burst` so the desktop promotes cleanly to Active state.
+- **Dark-Wake Immunity & Dual-Redundant Fallback:** Ignores silent Windows Modern Standby maintenance wakes (`Austerity Battery Drain Budget`, NIC, or background timers while the screen stays off) so your auto-sleep marker is never prematurely cleared — and includes an atomic cross-process fallback wake in the daemon if the scheduled task is ever delayed.
 - **Hands-Free Resume (Optional):** Toggle **Require Password on Wakeup** to `OFF` (syncs both `CONSOLELOCK` and Windows 11 Modern Standby `DelayLockInterval`) if you want unattended apps, servers, or trading scripts to resume immediately on the desktop without waiting at the lock screen.
 - **Post-Wake Command Hook:** Optionally run any script or executable once AC reconnects and network connectivity is back (for example, restarting a tunnel or sending yourself a notification).
 

@@ -21,6 +21,8 @@ namespace KiloWake.Daemon
         private const int MONITOR_OFF = 2;
         private const int MONITOR_ON = -1;
         private const uint SMTO_ABORTIFHUNG = 0x0002;
+        private const uint ES_SYSTEM_REQUIRED = 0x00000001;
+        private const uint ES_DISPLAY_REQUIRED = 0x00000002;
         private static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
 
         [StructLayout(LayoutKind.Sequential)] private struct INPUT { public uint type; public MOUSEINPUT mi; }
@@ -34,6 +36,8 @@ namespace KiloWake.Daemon
         private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint SetThreadExecutionState(uint esFlags);
 
         // ==================== INPUT IDLE ====================
 
@@ -58,8 +62,16 @@ namespace KiloWake.Daemon
             SendMessageTimeout(target, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_OFF), SMTO_ABORTIFHUNG, 1500, out res);
         }
 
+        public static void SignalUserPresent()
+        {
+            // One-shot kernel display + system activity pulse; promotes Modern Standby AC/DC Display Burst
+            // into a full Active session even when Lock Screen / UIPI blocks synthetic SendInput.
+            try { SetThreadExecutionState(ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED); } catch { }
+        }
+
         public static void WakeDisplayOnly()
         {
+            SignalUserPresent();
             IntPtr res;
             SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_ON), SMTO_ABORTIFHUNG, 1500, out res);
             NudgeMouse(1, 40);
@@ -68,6 +80,7 @@ namespace KiloWake.Daemon
         public static void WakeSystemAndDisplay()
         {
             PowerEngine.SetKeepAwake(true, "Display");
+            SignalUserPresent();
             IntPtr res;
             SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, new IntPtr(SC_MONITORPOWER), new IntPtr(MONITOR_ON), SMTO_ABORTIFHUNG, 1500, out res);
             NudgeMouse(2, 60);

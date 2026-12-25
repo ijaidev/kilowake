@@ -59,7 +59,7 @@ namespace KiloWake.Daemon
 
             DateTime sleepTime;
             int sleepPct;
-            bool hadAutoSleep = SleepSessionStore.TryReadSleepMarker(out sleepTime, out sleepPct);
+            bool hadAutoSleep = SleepSessionStore.TryConsumeSleepMarker(out sleepTime, out sleepPct);
 
             if (cfg.OnlyWakeIfSleptByScript && !hadAutoSleep)
             {
@@ -71,6 +71,7 @@ namespace KiloWake.Daemon
 
             try
             {
+                Stopwatch wakeSw = Stopwatch.StartNew();
                 HardwareControl.WakeSystemAndDisplay();
 
                 if (hadAutoSleep)
@@ -78,14 +79,12 @@ namespace KiloWake.Daemon
                     DateTime now = DateTime.Now;
                     int recPct = (sleepPct >= 0) ? sleepPct : snap.Percent;
                     SleepSessionStore.RecordCompletedSession(sleepTime, recPct, now, snap.Percent, true);
-                    SleepSessionStore.ClearSleepMarker();
                     AppLogger.Log("Outage", string.Format("Recovered from {0} outage ({1}% -> {2}%).",
                         SleepSessionStore.FormatDuration((now - sleepTime).TotalSeconds), recPct, snap.Percent), cfg.EnableLogging);
                 }
 
                 double netSecs = PowerEngine.WaitForNetworkReady(6);
                 if (netSecs >= 0) AppLogger.Log("WakeOnAC", string.Format("Network ready in {0:0.0}s.", netSecs), cfg.EnableLogging);
-                else Thread.Sleep(1500);
 
                 if (!string.IsNullOrWhiteSpace(cfg.PostWakeCommand))
                 {
@@ -95,6 +94,20 @@ namespace KiloWake.Daemon
                         Process.Start(new ProcessStartInfo { FileName = "cmd.exe", Arguments = "/c " + cfg.PostWakeCommand, UseShellExecute = false, CreateNoWindow = true });
                     }
                     catch (Exception ex) { AppLogger.Log("WakeOnAC", "PostWakeCommand failed: " + ex.Message, cfg.EnableLogging); }
+                }
+
+                // Keep Display PowerRequest held past Windows' 5-second AC/DC Display Burst window
+                // (re-pulsing user-present once mid-burst) so Windows always promotes to Active state.
+                const int minBurstHoldMs = 6500;
+                bool repulsed = false;
+                while (wakeSw.ElapsedMilliseconds < minBurstHoldMs)
+                {
+                    if (!repulsed && wakeSw.ElapsedMilliseconds >= 2000)
+                    {
+                        repulsed = true;
+                        HardwareControl.SignalUserPresent();
+                    }
+                    Thread.Sleep(250);
                 }
             }
             finally

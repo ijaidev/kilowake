@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
+using System.Threading;
 
 namespace KiloWake.Daemon
 {
@@ -212,32 +213,94 @@ namespace KiloWake.Daemon
             catch { }
         }
 
+        private const string MarkerMutexName = "Local\\KiloWake_SleepMarker_Mutex";
+
+        public static bool HasSleepMarker()
+        {
+            try { return File.Exists(AppConfig.AutoSleepMarkerPath); }
+            catch { return false; }
+        }
+
         public static void WriteSleepMarker(DateTime sleepTime, int batteryPct)
         {
-            try { File.WriteAllText(AppConfig.AutoSleepMarkerPath, sleepTime.ToString("o") + "|" + batteryPct, Encoding.UTF8); }
-            catch { }
+            WithMarkerLock(delegate
+            {
+                File.WriteAllText(AppConfig.AutoSleepMarkerPath, sleepTime.ToString("o") + "|" + batteryPct, Encoding.UTF8);
+            });
         }
 
         public static bool TryReadSleepMarker(out DateTime sleepTime, out int batteryPct)
         {
-            sleepTime = DateTime.Now; batteryPct = -1;
-            try
+            DateTime st = DateTime.Now;
+            int bp = -1;
+            bool ok = false;
+            WithMarkerLock(delegate
             {
-                if (!File.Exists(AppConfig.AutoSleepMarkerPath)) return false;
-                string[] parts = File.ReadAllText(AppConfig.AutoSleepMarkerPath, Encoding.UTF8).Trim().Split('|');
-                if (parts.Length >= 1 && DateTime.TryParse(parts[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out sleepTime))
+                ok = TryReadSleepMarkerUnlocked(out st, out bp);
+            });
+            sleepTime = st;
+            batteryPct = bp;
+            return ok;
+        }
+
+        public static bool TryConsumeSleepMarker(out DateTime sleepTime, out int batteryPct)
+        {
+            DateTime st = DateTime.Now;
+            int bp = -1;
+            bool ok = false;
+            WithMarkerLock(delegate
+            {
+                if (TryReadSleepMarkerUnlocked(out st, out bp))
                 {
-                    if (parts.Length >= 2) int.TryParse(parts[1], out batteryPct);
-                    return true;
+                    if (File.Exists(AppConfig.AutoSleepMarkerPath)) File.Delete(AppConfig.AutoSleepMarkerPath);
+                    ok = true;
                 }
-            }
-            catch { }
-            return false;
+            });
+            sleepTime = st;
+            batteryPct = bp;
+            return ok;
         }
 
         public static void ClearSleepMarker()
         {
-            try { if (File.Exists(AppConfig.AutoSleepMarkerPath)) File.Delete(AppConfig.AutoSleepMarkerPath); }
+            WithMarkerLock(delegate
+            {
+                if (File.Exists(AppConfig.AutoSleepMarkerPath)) File.Delete(AppConfig.AutoSleepMarkerPath);
+            });
+        }
+
+        private static bool TryReadSleepMarkerUnlocked(out DateTime sleepTime, out int batteryPct)
+        {
+            sleepTime = DateTime.Now; batteryPct = -1;
+            if (!File.Exists(AppConfig.AutoSleepMarkerPath)) return false;
+            string[] parts = File.ReadAllText(AppConfig.AutoSleepMarkerPath, Encoding.UTF8).Trim().Split('|');
+            if (parts.Length >= 1 && DateTime.TryParse(parts[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out sleepTime))
+            {
+                if (parts.Length >= 2) int.TryParse(parts[1], out batteryPct);
+                return true;
+            }
+            return false;
+        }
+
+        private static void WithMarkerLock(Action action)
+        {
+            try
+            {
+                using (Mutex m = new Mutex(false, MarkerMutexName))
+                {
+                    bool acquired = false;
+                    try
+                    {
+                        try { acquired = m.WaitOne(1500); }
+                        catch (AbandonedMutexException) { acquired = true; }
+                        action();
+                    }
+                    finally
+                    {
+                        if (acquired) { try { m.ReleaseMutex(); } catch { } }
+                    }
+                }
+            }
             catch { }
         }
 
