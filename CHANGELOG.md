@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-29
+
+### Fixed
+- **Prevented 5-Minute DC Cutoff After AC→DC Idle-Window Race:** Fixed an edge case where unplugging AC while idle between Windows' DC Display Off (`3m`) and AC Display Off (`5m`) let Windows drop the display off milliseconds after switching to battery — triggering Windows' 5-minute DC Modern Standby cutoff and dropping Wi-Fi. KiloWake now resets Windows' DC idle timer immediately on AC→DC transitions (`SignalUserPresent`) and automatically rescues the display back into `0%` dim if Windows turns the panel off within the 5-second transition window (while still respecting manual Display Off).
+- **Auto-Resume AC Keep Awake After Lid-Closed Battery Outage:** Fixed an issue where a laptop running with the lid closed on AC (`Lid Close = Do Nothing`) that was forced into DC Modern Standby by a power outage stayed asleep even *after* AC returned because KiloWake misclassified the forced DC suspend as a manual sleep. KiloWake now tracks lid-closed DC-forced suspends separately and automatically re-engages `Keep Awake on AC` the moment power returns.
+
 ## [0.2.3] - 2026-12-29
 
 ### Fixed

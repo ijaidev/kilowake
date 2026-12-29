@@ -54,6 +54,11 @@ namespace KiloWake.Daemon
         private DateTime _acWakeStabilizeUntil = DateTime.MinValue;
         private DateTime _acWakeFallbackAt = DateTime.MinValue;
         private DateTime _acToDcTakeoverUntil = DateTime.MinValue;
+        private DateTime _recentAcToDcUntil = DateTime.MinValue;
+        private DateTime _manualDisplayOffUntil = DateTime.MinValue;
+        private DateTime _lastDcDisplayRescueAt = DateTime.MinValue;
+        private bool _suspendedByDcLidClose;
+        private DateTime _acLidResumeGuardUntil = DateTime.MinValue;
         private DateTime _lastKernelResumeAt = DateTime.MinValue;
         private bool _lastKernelResumeOnAc;
         private DateTime _lastDarkWakeLogAt = DateTime.MinValue;
@@ -230,6 +235,9 @@ namespace KiloWake.Daemon
                 _acWakeStabilizeUntil = DateTime.MinValue;
                 _acWakeFallbackAt = DateTime.MinValue;
                 _acToDcTakeoverUntil = DateTime.MinValue;
+                _recentAcToDcUntil = DateTime.MinValue;
+                _suspendedByDcLidClose = false;
+                _acLidResumeGuardUntil = DateTime.MinValue;
             }
             PowerEngine.TriggerSleep(_getHwnd(), snap.Percent, false);
             _syncTimers();
@@ -237,7 +245,11 @@ namespace KiloWake.Daemon
 
         public void TurnDisplayOffManual()
         {
-            lock (_lock) { DimKeyboardBacklightLocked("ManualDisplayOff"); }
+            lock (_lock)
+            {
+                _manualDisplayOffUntil = DateTime.Now.AddSeconds(15);
+                DimKeyboardBacklightLocked("ManualDisplayOff");
+            }
             HardwareControl.TurnScreenOff(_getHwnd());
         }
 
@@ -251,7 +263,8 @@ namespace KiloWake.Daemon
                 DateTime now = DateTime.Now;
                 bool inProtectedState = _inAutoModernStandby
                     || (now < _acWakeStabilizeUntil)
-                    || (now < _acToDcTakeoverUntil);
+                    || (now < _acToDcTakeoverUntil)
+                    || (now < _acLidResumeGuardUntil);
 
                 // If Windows delivered PBT_APMSUSPEND *before* GUID_ACDC_POWER_SOURCE when AC cut out
                 // while the screen was off in AC Background mode, preempt DC Modern Standby right here
@@ -305,11 +318,27 @@ namespace KiloWake.Daemon
 
                 if (!inProtectedState)
                 {
+                    bool wasHeld = _keepAwakeActive;
+                    bool forcedByDcLidClose = false;
+                    if (wasHeld && !_lidOpen && _config.KeepAwakeOnAC)
+                    {
+                        BatteryTelemetry curBat = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                        WindowsPowerSettings wsLid = _getWinSettings();
+                        if (curBat.HasBattery && curBat.IsUnplugged && (wsLid != null && wsLid.LidActionAc == 0))
+                        {
+                            forcedByDcLidClose = true;
+                        }
+                    }
+
                     // P1: Manual sleep clears stale auto-sleep marker and releases KeepAwake
                     SleepSessionStore.ClearSleepMarker();
-                    bool wasHeld = _keepAwakeActive;
                     ReleasePowerRequestLocked();
-                    if (wasHeld)
+                    if (forcedByDcLidClose)
+                    {
+                        _suspendedByDcLidClose = true;
+                        AppLogger.Log("Power", "System suspending on battery with lid closed (Modern Standby limit) — will auto-resume AC Keep Awake when power returns.", _config.EnableLogging);
+                    }
+                    else if (wasHeld)
                     {
                         AppLogger.Log("Power", "System suspending (PBT_APMSUSPEND) — released KeepAwake.", _config.EnableLogging);
                     }
@@ -328,8 +357,11 @@ namespace KiloWake.Daemon
             bool triggerResume = false;
             bool triggerEval = false;
             bool syncNeeded = false;
+            bool rescueDcDim = false;
+            bool rescueDcDisplayOnly = false;
             lock (_lock)
             {
+                DateTime now = DateTime.Now;
                 int prev = _displayState;
                 _displayState = newState;
 
@@ -344,10 +376,34 @@ namespace KiloWake.Daemon
                     }
                     _suppressDisplayOnRestoreUntil = DateTime.MinValue;
                     DimKeyboardBacklightLocked("DisplayOff");
+
+                    // Rescue against Windows firing DC Idle Timeout milliseconds after AC->DC transition
+                    // (when user was idle between DC Display Off and AC Display Off): leaving display OFF on DC
+                    // triggers Windows' 5-minute DC Modern Standby cutoff and disconnects the laptop.
+                    if (_keepAwakeActive
+                        && (_keepAwakeAppliedMode == "Display (Dim)" || _keepAwakeAppliedMode == "Display")
+                        && _lidOpen
+                        && !_inAutoModernStandby
+                        && now < _recentAcToDcUntil
+                        && now >= _manualDisplayOffUntil
+                        && (now - _lastDcDisplayRescueAt).TotalSeconds >= 10.0)
+                    {
+                        BatteryTelemetry cur = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                        if (cur.HasBattery && cur.IsUnplugged)
+                        {
+                            _lastDcDisplayRescueAt = now;
+                            _acToDcTakeoverUntil = now.AddSeconds(5);
+                            _suppressDisplayOnRestoreUntil = now.AddSeconds(4);
+                            if (_keepAwakeAppliedMode == "Display (Dim)") rescueDcDim = true;
+                            else rescueDcDisplayOnly = true;
+                            AppLogger.Log("Power", "Windows turned display off right after AC->DC switch — rescuing panel to keep Modern Standby blocked.", _config.EnableLogging);
+                        }
+                    }
                 }
                 else if (prev == 0 && newState != 0)
                 {
-                    if (DateTime.Now < _suppressDisplayOnRestoreUntil)
+                    _suspendedByDcLidClose = false;
+                    if (now < _suppressDisplayOnRestoreUntil)
                     {
                         // Display woke due to KiloWake's own AC->DC seamless 0%-dim takeover; keep 0% dim intact.
                         _suppressDisplayOnRestoreUntil = DateTime.MinValue;
@@ -363,12 +419,22 @@ namespace KiloWake.Daemon
                 }
             }
 
+            if (rescueDcDim) CompleteAcToDcScreenOffTakeover();
+            else if (rescueDcDisplayOnly) HardwareControl.WakeDisplayOnly();
+
             if (triggerResume) OnSystemResumed("DisplayWake");
             else if (triggerEval) Evaluate(true);
             else if (syncNeeded) _syncTimers();
         }
 
-        public void OnLidStateChanged(bool open) { lock (_lock) { _lidOpen = open; } }
+        public void OnLidStateChanged(bool open)
+        {
+            lock (_lock)
+            {
+                _lidOpen = open;
+                if (open) _suspendedByDcLidClose = false;
+            }
+        }
         public void OnEnergySaverChanged(bool on) { lock (_lock) { _energySaverOn = on; } }
 
         public void OnSystemResumed(string source)
@@ -620,6 +686,7 @@ namespace KiloWake.Daemon
                     bool wasStabilizingAcWake = (now < _acWakeStabilizeUntil);
                     _acWakeStabilizeUntil = DateTime.MinValue;
                     _acWakeFallbackAt = DateTime.MinValue;
+                    _acLidResumeGuardUntil = DateTime.MinValue;
 
                     // If AC merely flickered on/off while the display stayed OFF and WakeOnAC did not consume
                     // the auto-sleep marker, stay in Auto-Sleep so PBT_APMSUSPEND never wipes last-auto-sleep.txt!
@@ -633,6 +700,16 @@ namespace KiloWake.Daemon
                 else
                 {
                     _acToDcTakeoverUntil = DateTime.MinValue;
+                    _recentAcToDcUntil = DateTime.MinValue;
+                    if (_suspendedByDcLidClose && _config.KeepAwakeOnAC)
+                    {
+                        // Laptop was actively running with lid closed on AC (LidActionAc=Do Nothing), then an AC outage
+                        // forced Windows DC Modern Standby; AC is now back -> immediately bring AC Keep Awake back online!
+                        _suspendedByDcLidClose = false;
+                        _acLidResumeGuardUntil = now.AddSeconds(8);
+                        signalAcWakePulse = true;
+                        AppLogger.Log("Power", "AC restored after lid-closed battery suspend — re-engaging AC Keep Awake automatically.", _config.EnableLogging);
+                    }
                     if (_config.AutoWakeEnabled && (_inAutoModernStandby || SleepSessionStore.HasSleepMarker()))
                     {
                         // AC returned via GUID_ACDC_POWER_SOURCE before or alongside KernelResume
@@ -646,6 +723,7 @@ namespace KiloWake.Daemon
                 }
 
                 bool inAcWakeStabilize = snap.IsOnAC && (now < _acWakeStabilizeUntil);
+                bool inAcLidResumeGuard = snap.IsOnAC && (now < _acLidResumeGuardUntil);
 
                 // ---- P0: Hardware Critical Safety Floor ----
                 int critFloor = Math.Max(15, (ws != null ? ws.CriticalBatteryPercentDc : 15) + 3);
@@ -661,7 +739,7 @@ namespace KiloWake.Daemon
                     && (pct <= _config.BatteryThresholdPercent);
 
                 // ---- P1: Manual Sleep Detection ----
-                bool sleepingManually = (_displayState == 0) && !_inAutoModernStandby && !_keepAwakeActive && !inAcWakeStabilize;
+                bool sleepingManually = (_displayState == 0) && !_inAutoModernStandby && !_keepAwakeActive && !inAcWakeStabilize && !inAcLidResumeGuard;
                 bool suppressAcForManualSleep = snap.IsOnAC && sleepingManually && _config.OnlyWakeIfSleptByScript;
                 bool suppressDcForManualSleep = snap.IsUnplugged && sleepingManually;
 
@@ -677,6 +755,14 @@ namespace KiloWake.Daemon
                     && _graceCountdown < 0
                     && !_inAutoModernStandby
                     && !suppressDcForManualSleep;
+
+                if (transitionedAcToDc && keepOnDc && _lidOpen)
+                {
+                    // Immediately reset Windows' DC display idle timer so if user was idle between DC Display Off
+                    // and AC Display Off, Windows doesn't drop the display off 200ms after AC unplugs.
+                    _recentAcToDcUntil = now.AddSeconds(5);
+                    signalAcWakePulse = true;
+                }
 
                 bool shouldKeep = keepOnAc || keepOnDc;
                 bool wantDcDim = keepOnDc && (_config.KeepAwakeMode == "Execution");
