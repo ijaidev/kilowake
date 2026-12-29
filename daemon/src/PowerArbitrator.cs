@@ -53,6 +53,7 @@ namespace KiloWake.Daemon
         private DateTime _snoozeUntil = DateTime.MinValue;
         private DateTime _acWakeStabilizeUntil = DateTime.MinValue;
         private DateTime _acWakeFallbackAt = DateTime.MinValue;
+        private DateTime _acToDcTakeoverUntil = DateTime.MinValue;
         private DateTime _lastKernelResumeAt = DateTime.MinValue;
         private bool _lastKernelResumeOnAc;
         private DateTime _lastDarkWakeLogAt = DateTime.MinValue;
@@ -228,6 +229,7 @@ namespace KiloWake.Daemon
                 _dcDimEligible = false;
                 _acWakeStabilizeUntil = DateTime.MinValue;
                 _acWakeFallbackAt = DateTime.MinValue;
+                _acToDcTakeoverUntil = DateTime.MinValue;
             }
             PowerEngine.TriggerSleep(_getHwnd(), snap.Percent, false);
             _syncTimers();
@@ -243,11 +245,65 @@ namespace KiloWake.Daemon
 
         public void OnSuspendBroadcast()
         {
+            bool preemptAcDropTakeover = false;
             lock (_lock)
             {
-                RestoreBrightnessLocked("SystemSuspend");
-                bool inProtectedAutoWake = _inAutoModernStandby || (DateTime.Now < _acWakeStabilizeUntil);
-                if (!inProtectedAutoWake)
+                DateTime now = DateTime.Now;
+                bool inProtectedState = _inAutoModernStandby
+                    || (now < _acWakeStabilizeUntil)
+                    || (now < _acToDcTakeoverUntil);
+
+                // If Windows delivered PBT_APMSUSPEND *before* GUID_ACDC_POWER_SOURCE when AC cut out
+                // while the screen was off in AC Background mode, preempt DC Modern Standby right here
+                // so the laptop doesn't sleep on battery while well above the Auto-Sleep threshold!
+                if (!inProtectedState
+                    && _keepAwakeActive
+                    && _keepAwakeAppliedMode == "Execution"
+                    && _config.KeepAwakeOnAC
+                    && _config.KeepAwakeOnBattery
+                    && _lidOpen)
+                {
+                    BatteryTelemetry cur = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+                    WindowsPowerSettings ws = _getWinSettings();
+                    int critFloor = Math.Max(15, (ws != null ? ws.CriticalBatteryPercentDc : 15) + 3);
+                    int pct = cur.HasBattery ? cur.Percent : 100;
+                    bool isSnoozed = (now < _snoozeUntil);
+                    bool aboveThreshold = !_config.AutoSleepEnabled || isSnoozed || (pct > _config.BatteryThresholdPercent);
+
+                    if (cur.HasBattery && cur.IsUnplugged && pct > critFloor && aboveThreshold)
+                    {
+                        PowerEngine.SetKeepAwake(true, "Display (Dim)");
+                        _keepAwakeAppliedMode = "Display (Dim)";
+                        _dcDimEligible = true;
+                        _lastKnownOnAc = false;
+                        _hasEvaluatedOnce = true;
+                        _acToDcTakeoverUntil = now.AddSeconds(5);
+                        _suppressDisplayOnRestoreUntil = now.AddSeconds(4);
+                        preemptAcDropTakeover = true;
+                        inProtectedState = true;
+                        AppLogger.Log("Power", string.Format("AC dropped while screen off (battery {0}%) — preempting DC suspend with Display (Dim) takeover.", pct), _config.EnableLogging);
+                    }
+                }
+
+                // Never wipe an active auto-sleep marker during a dark standby suspend where display never turned on
+                // and no user input occurred since Auto-Sleep began (e.g., 1s AC flicker while asleep).
+                bool darkAutoSleepReturn = (_displayState == 0)
+                    && (HardwareControl.GetLastInputTick() == _sleepStartInputTick)
+                    && SleepSessionStore.HasSleepMarker();
+
+                if (darkAutoSleepReturn && !inProtectedState)
+                {
+                    _inAutoModernStandby = true;
+                    inProtectedState = true;
+                    AppLogger.Log("Monitor", "System returning to Modern Standby after dark wake/flicker — preserving auto-sleep marker.", _config.EnableLogging);
+                }
+
+                if (!preemptAcDropTakeover)
+                {
+                    RestoreBrightnessLocked("SystemSuspend");
+                }
+
+                if (!inProtectedState)
                 {
                     // P1: Manual sleep clears stale auto-sleep marker and releases KeepAwake
                     SleepSessionStore.ClearSleepMarker();
@@ -258,6 +314,11 @@ namespace KiloWake.Daemon
                         AppLogger.Log("Power", "System suspending (PBT_APMSUSPEND) — released KeepAwake.", _config.EnableLogging);
                     }
                 }
+            }
+
+            if (preemptAcDropTakeover)
+            {
+                CompleteAcToDcScreenOffTakeover();
             }
             _syncTimers();
         }
@@ -349,7 +410,11 @@ namespace KiloWake.Daemon
                 bool wasAuto = _inAutoModernStandby;
                 bool acReturningFromAuto = after.IsOnAC && _config.AutoWakeEnabled && (wasAuto || SleepSessionStore.HasSleepMarker());
                 _inAutoModernStandby = false;
-                _cooldownUntil = now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
+                // Only start PostWakeCooldown when the display actually woke (avoid fake cooldown on a 1s dark AC flicker)
+                if (!acReturningFromAuto || _displayState != 0)
+                {
+                    _cooldownUntil = now.AddSeconds(Math.Max(15, _config.PostWakeCooldownSeconds));
+                }
 
                 if (_displayState != 0)
                 {
@@ -549,20 +614,34 @@ namespace KiloWake.Daemon
                 _lastKnownOnAc = snap.IsOnAC;
                 _hasEvaluatedOnce = true;
 
-                // Cancel AC wake stabilization immediately if power drops back to battery
+                // Cancel AC wake stabilization if power drops back to battery
                 if (!snap.IsOnAC)
                 {
+                    bool wasStabilizingAcWake = (now < _acWakeStabilizeUntil);
                     _acWakeStabilizeUntil = DateTime.MinValue;
                     _acWakeFallbackAt = DateTime.MinValue;
-                }
-                else if (_config.AutoWakeEnabled && (_inAutoModernStandby || SleepSessionStore.HasSleepMarker()))
-                {
-                    // AC returned via GUID_ACDC_POWER_SOURCE before or alongside KernelResume
-                    _inAutoModernStandby = false;
-                    if (now >= _acWakeStabilizeUntil)
+
+                    // If AC merely flickered on/off while the display stayed OFF and WakeOnAC did not consume
+                    // the auto-sleep marker, stay in Auto-Sleep so PBT_APMSUSPEND never wipes last-auto-sleep.txt!
+                    if (wasStabilizingAcWake && _displayState == 0 && SleepSessionStore.HasSleepMarker())
                     {
-                        ArmAcWakeStabilizationLocked(now);
-                        signalAcWakePulse = true;
+                        _inAutoModernStandby = true;
+                        _cooldownUntil = DateTime.MinValue;
+                        AppLogger.Log("Monitor", "AC flickered off before Auto-Sleep wake completed — staying in Auto-Sleep (marker preserved).", _config.EnableLogging);
+                    }
+                }
+                else
+                {
+                    _acToDcTakeoverUntil = DateTime.MinValue;
+                    if (_config.AutoWakeEnabled && (_inAutoModernStandby || SleepSessionStore.HasSleepMarker()))
+                    {
+                        // AC returned via GUID_ACDC_POWER_SOURCE before or alongside KernelResume
+                        _inAutoModernStandby = false;
+                        if (now >= _acWakeStabilizeUntil)
+                        {
+                            ArmAcWakeStabilizationLocked(now);
+                            signalAcWakePulse = true;
+                        }
                     }
                 }
 
@@ -587,12 +666,14 @@ namespace KiloWake.Daemon
                 bool suppressDcForManualSleep = snap.IsUnplugged && sleepingManually;
 
                 // ---- P4 & P5: AC vs DC Keep-Awake Arbitration ----
+                bool aboveAutoSleepFloor = !_config.AutoSleepEnabled || isSnoozed || (pct > _config.BatteryThresholdPercent);
                 bool keepOnAc = inAcWakeStabilize || (snap.IsOnAC && _config.KeepAwakeOnAC && !suppressAcForManualSleep);
                 bool keepOnDc = snap.IsUnplugged
                     && _config.KeepAwakeOnAC
                     && _config.KeepAwakeOnBattery
                     && !belowSafetyFloor
                     && !autoSleepWantsToAct
+                    && aboveAutoSleepFloor
                     && _graceCountdown < 0
                     && !_inAutoModernStandby
                     && !suppressDcForManualSleep;
@@ -666,12 +747,13 @@ namespace KiloWake.Daemon
                     AppLogger.Log("Power", logMsg, _config.EnableLogging);
 
                     // ---- Handle AC -> DC Transition while AC Screen was OFF in Background Mode ----
-                    if (transitionedAcToDc && wantDcDim && wasScreenOffAcBg)
+                    if (transitionedAcToDc && wantDcDim && wasScreenOffAcBg && _lidOpen)
                     {
-                        // Immediately transition from AC screen-off straight into DC 0%-dimmed + keyboard off
-                        // BEFORE Windows can enter Disconnected Modern Standby sleep!
-                        EnterDcDimLocked("ACDroppedWhileScreenOff");
-                        _suppressDisplayOnRestoreUntil = DateTime.Now.AddSeconds(3);
+                        // Guard against Windows' reflexive DC PBT_APMSUSPEND BEFORE running any slow WMI brightness calls!
+                        // WakeDisplayOnly() will fire first (outside _lock) to abort DC Modern Standby in <50ms,
+                        // and then EnterDcDimLocked() will dim the screen to 0% + keyboard backlight off.
+                        _acToDcTakeoverUntil = now.AddSeconds(5);
+                        _suppressDisplayOnRestoreUntil = now.AddSeconds(4);
                         wakeDisplayForAcToDcTakeover = true;
                     }
                 }
@@ -783,8 +865,7 @@ namespace KiloWake.Daemon
             }
             if (wakeDisplayForAcToDcTakeover)
             {
-                HardwareControl.WakeDisplayOnly();
-                lock (_lock) { _dimStartInputTick = HardwareControl.GetLastInputTick(); }
+                CompleteAcToDcScreenOffTakeover();
             }
             if (notifyPreSleep && _notifyPreSleep != null)
             {
@@ -899,6 +980,25 @@ namespace KiloWake.Daemon
             if (includeKeyboard || _savedKbdLevel > 0)
             {
                 RestoreKeyboardBacklightLocked(reason);
+            }
+        }
+
+        private void CompleteAcToDcScreenOffTakeover()
+        {
+            // Step 1: Fire fast Win32 display/user-present wake FIRST (no slow WMI COM pumping!)
+            // so Windows aborts reflexive DC Modern Standby immediately.
+            HardwareControl.WakeDisplayOnly();
+
+            // Step 2: Re-verify we are still on battery & eligible for DC 0%-dim, then dim cleanly.
+            BatteryTelemetry nowSnap = PowerEngine.GetBatteryTelemetry(_config.BatteryThresholdPercent);
+            lock (_lock)
+            {
+                if (_dcDimEligible && nowSnap.IsUnplugged && !_inAutoModernStandby)
+                {
+                    EnterDcDimLocked("ACDroppedWhileScreenOff");
+                    _dimStartInputTick = HardwareControl.GetLastInputTick();
+                    _statusText = "Dimmed · Sleep <= " + _config.BatteryThresholdPercent + "%";
+                }
             }
         }
 

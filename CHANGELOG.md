@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-29
+
+### Fixed
+- **Prevented Accidental Sleep on AC Power Loss While Display Is Off:** Fixed a race where losing AC power while already in AC Background mode (display off) allowed Windows' immediate `PBT_APMSUSPEND` to arrive either ahead of `GUID_ACDC_POWER_SOURCE` or mid-WMI brightness dimming and release `Keep Awake on Battery`. KiloWake now arms a 5-second AC→DC takeover guard, preempts reflexive DC suspend directly in `OnSuspendBroadcast()` when battery is above threshold, fires `WakeDisplayOnly()` before WMI brightness dimming, and then seamlessly enters `0%` battery dim.
+- **Preserved Auto-Sleep Marker Across 1-Second AC Power Flickers:** Fixed an edge case where a brief 1-second AC flicker while asleep (`AC/DC Display Burst Suppressed`) cleared `_inAutoModernStandby` and allowed the subsequent `PBT_APMSUSPEND` to delete `last-auto-sleep.txt`, preventing automatic wake when real AC power returned minutes later. KiloWake now stays in Auto-Sleep if AC drops before display wake completes and refuses to delete the sleep marker on dark standby suspends with zero user input.
+- **Strict Threshold Floor for Keep Awake on Battery:** Prevented `Keep Awake on Battery` from engaging while battery is at or below your Auto-Sleep threshold during post-wake cooldown (unless Auto-Sleep is snoozed or paused).
+
 ## [0.2.2] - 2026-12-25
 
 ### Fixed
